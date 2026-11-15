@@ -1,12 +1,15 @@
 package com.calsoft.servicio;
 
+import com.calsoft.dto.Dtos.DetallePedidoRequest;
 import com.calsoft.dto.Dtos.InsumoRequest;
+import com.calsoft.dto.Dtos.PedidoRequest;
 import com.calsoft.error.NoEncontradoException;
 import com.calsoft.error.ValidacionException;
 import com.calsoft.modelo.Categoria;
 import com.calsoft.modelo.Insumo;
 import com.calsoft.modelo.Movimiento;
 import com.calsoft.modelo.Pedido;
+import com.calsoft.modelo.PedidoDetalle;
 import com.calsoft.modelo.Plato;
 import com.calsoft.modelo.RecetaItem;
 import com.calsoft.repositorio.CategoriaRepository;
@@ -16,8 +19,11 @@ import com.calsoft.repositorio.PedidoRepository;
 import com.calsoft.repositorio.PlatoRepository;
 import com.calsoft.repositorio.ProveedorRepository;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -175,38 +181,90 @@ public class InventarioService {
     // ---------- Venta del POS con descuento por receta (HU-03) ----------
 
     /**
-     * Registra el pedido y descuenta automáticamente los insumos según la receta.
+     * Registra el pedido con sus platos y descuenta automáticamente los insumos de cada receta.
      * Si algún insumo no alcanza, no se guarda nada (ni el pedido ni los descuentos).
      *
      * @return un resumen de lo descontado
      */
     @Transactional
-    public String registrarPedido(Pedido p, String usuario) {
-        Plato plato = platoRepo.findById(p.getPlatoId())
-                .orElseThrow(() -> new ValidacionException("El plato seleccionado no existe"));
-        p.setProducto(plato.getNombre());
+    public String registrarPedido(Pedido p, List<DetallePedidoRequest> items, String usuario) {
+        List<Plato> platos = new ArrayList<>();
+        p.getDetalles().clear();
+        for (DetallePedidoRequest it : items) {
+            Plato plato = platoRepo.findById(it.platoId())
+                    .orElseThrow(() -> new ValidacionException("El plato seleccionado no existe"));
+            PedidoDetalle d = new PedidoDetalle();
+            d.setPedido(p);
+            d.setPlatoId(plato.getId());
+            d.setProducto(plato.getNombre());
+            d.setCantidad(it.cantidad());
+            d.setPrecioUnitario(plato.getPrecio());
+            p.getDetalles().add(d);
+            platos.add(plato);
+        }
+        // Resumen en la cabecera para el inicio y los reportes.
+        String nombres = String.join(", ", p.getDetalles().stream().map(PedidoDetalle::getProducto).toList());
+        p.setProducto(nombres.length() > 100 ? nombres.substring(0, 99) + "…" : nombres);
+        p.setCantidad(p.getDetalles().stream().mapToInt(PedidoDetalle::getCantidad).sum());
+        p.setPlatoId(platos.get(0).getId());
         // Se marca como procesado en la misma transacción: no se puede descontar dos veces.
-        p.setStockDescontado(!plato.getReceta().isEmpty());
+        p.setStockDescontado(platos.stream().anyMatch(pl -> !pl.getReceta().isEmpty()));
         pedidoRepo.saveAndFlush(p);
 
-        if (plato.getReceta().isEmpty()) {
-            return "El plato no tiene receta: no se descontaron insumos.";
+        if (!p.isStockDescontado()) {
+            return "Los platos no tienen receta: no se descontaron insumos.";
         }
-        StringBuilder resumen = new StringBuilder("Insumos descontados: ");
-        for (RecetaItem item : plato.getReceta()) {
-            Insumo insumo = item.getInsumo();
-            BigDecimal necesario = item.getCantidad().multiply(BigDecimal.valueOf(p.getCantidad()));
-            if (insumoRepo.sumarStock(insumo.getId(), necesario.negate()) == 0) {
-                throw new ValidacionException("Stock insuficiente de " + insumo.getNombre() + ": se necesitan "
-                        + Numeros.texto(necesario) + " " + insumo.getUnidad() + ". Registra una entrada en Insumos.");
+        Map<Insumo, BigDecimal> total = new LinkedHashMap<>();
+        for (int i = 0; i < platos.size(); i++) {
+            Plato plato = platos.get(i);
+            int cantidad = p.getDetalles().get(i).getCantidad();
+            for (RecetaItem item : plato.getReceta()) {
+                Insumo insumo = item.getInsumo();
+                BigDecimal necesario = item.getCantidad().multiply(BigDecimal.valueOf(cantidad));
+                if (insumoRepo.sumarStock(insumo.getId(), necesario.negate()) == 0) {
+                    throw new ValidacionException("Stock insuficiente de " + insumo.getNombre() + " para "
+                            + plato.getNombre() + ": se necesitan " + Numeros.texto(necesario) + " "
+                            + insumo.getUnidad() + ". Registra una entrada en Insumos.");
+                }
+                movimientoRepo.save(new Movimiento(insumo, "SALIDA", necesario, insumoRepo.stockActual(insumo.getId()),
+                        "Venta POS: " + cantidad + " × " + plato.getNombre(), "PED-" + p.getId(), usuario));
+                total.merge(insumo, necesario, BigDecimal::add);
             }
-            movimientoRepo.save(new Movimiento(insumo, "SALIDA", necesario, insumoRepo.stockActual(insumo.getId()),
-                    "Venta POS: " + p.getCantidad() + " × " + plato.getNombre(), "PED-" + p.getId(), usuario));
-            resumen.append(insumo.getNombre()).append(' ').append(Numeros.texto(necesario)).append(' ')
-                    .append(insumo.getUnidad()).append(", ");
         }
         movimientoRepo.flush();
-        plato.getReceta().forEach(item -> alertas.evaluarStock(item.getInsumo().getId()));
+        total.keySet().forEach(insumo -> alertas.evaluarStock(insumo.getId()));
+        StringBuilder resumen = new StringBuilder("Insumos descontados: ");
+        total.forEach((insumo, cantidad) -> resumen.append(insumo.getNombre()).append(' ')
+                .append(Numeros.texto(cantidad)).append(' ').append(insumo.getUnidad()).append(", "));
         return resumen.substring(0, resumen.length() - 2) + ".";
+    }
+
+    /**
+     * Cambia los platos de un pedido no entregado: devuelve al stock lo que descontó la venta anterior
+     * (queda en el kardex como salida negativa, así la IA no lo cuenta como consumo) y descuenta lo nuevo.
+     */
+    @Transactional
+    public String actualizarPedido(Integer id, PedidoRequest r, String estado, String usuario) {
+        Pedido p = pedidoRepo.findById(id).orElseThrow(() -> new NoEncontradoException("Pedido no encontrado"));
+        if ("Entregado".equals(p.getEstado())) {
+            throw new ValidacionException("El pedido ya fue entregado: no se puede editar");
+        }
+        p.setCliente(r.cliente().trim());
+        p.setMesero(r.mesero().trim());
+        p.setMesa(r.mesa());
+        p.setEstado(estado);
+        String referencia = "PED-" + p.getId();
+        for (Object[] fila : movimientoRepo.salidasPorInsumo(referencia)) {
+            Insumo insumo = (Insumo) fila[0];
+            BigDecimal descontado = (BigDecimal) fila[1];
+            if (descontado.signum() > 0) {
+                insumoRepo.sumarStock(insumo.getId(), descontado);
+                movimientoRepo.save(new Movimiento(insumo, "SALIDA", descontado.negate(),
+                        insumoRepo.stockActual(insumo.getId()), "Edición de pedido: se devuelve lo descontado antes",
+                        referencia, usuario));
+            }
+        }
+        movimientoRepo.flush();
+        return registrarPedido(p, r.detalles(), usuario);
     }
 }

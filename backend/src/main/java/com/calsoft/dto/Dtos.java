@@ -59,10 +59,13 @@ public final class Dtos {
     // ---------- POS y reservas ----------
     public record PedidoRequest(@NotBlank(message = "El cliente es obligatorio") @Size(max = 100) String cliente,
                                 @NotBlank(message = "El mesero es obligatorio") @Size(max = 100) String mesero,
-                                @NotNull(message = "Elige un plato de la carta") Integer platoId,
-                                @Min(value = 1, message = "La cantidad debe ser un entero positivo") int cantidad,
                                 @Min(value = 1, message = "La mesa debe ser un entero positivo") int mesa,
-                                String estado) { }
+                                String estado,
+                                @NotEmpty(message = "Agrega al menos un plato al pedido") List<@Valid DetallePedidoRequest> detalles) { }
+
+    public record DetallePedidoRequest(@NotNull(message = "Elige un plato de la carta") Integer platoId,
+                                       @NotNull(message = "Indica la cantidad de cada plato")
+                                       @Min(value = 1, message = "La cantidad debe ser un entero positivo") Integer cantidad) { }
 
     public record EstadoRequest(@NotBlank String estado) { }
 

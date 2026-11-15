@@ -1,11 +1,11 @@
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ApiService } from '../../core/api.service';
 import { AvisosService } from '../../core/avisos.service';
-import { Pedido } from '../../core/modelos';
+import { Pedido, Plato } from '../../core/modelos';
 
-/** Vista de cocina: pedidos activos, se actualiza sola cada 10 segundos. */
 @Component({
   selector: 'app-cocina',
+  imports: [],
   templateUrl: './cocina.html',
 })
 export class Cocina implements OnInit, OnDestroy {
@@ -13,13 +13,15 @@ export class Cocina implements OnInit, OnDestroy {
   private readonly avisos = inject(AvisosService);
   private temporizador?: ReturnType<typeof setInterval>;
 
-  protected readonly pedidos = signal<Pedido[]>([]);
-  protected readonly porPreparar = computed(() => this.pedidos().filter((p) => p.estado === 'Pendiente'));
-  protected readonly enPreparacion = computed(() => this.pedidos().filter((p) => p.estado === 'En cocina'));
+  protected readonly porPreparar = signal<Pedido[]>([]);
+  protected readonly enPreparacion = signal<Pedido[]>([]);
+  protected readonly platos = signal<Plato[]>([]);
 
   ngOnInit(): void {
     this.cargar();
-    this.temporizador = setInterval(() => this.cargar(), 10000);
+    // Cargar la lista de platos para mostrar sus nombres correctamente en cocina
+    this.api.platos(true).subscribe({ next: (p) => this.platos.set(p), error: () => {} });
+    this.temporizador = setInterval(() => this.cargar(), 10000); // Actualiza cada 10 s
   }
 
   ngOnDestroy(): void {
@@ -27,10 +29,29 @@ export class Cocina implements OnInit, OnDestroy {
   }
 
   cargar(): void {
-    this.api.pedidos(true).subscribe({ next: (l) => this.pedidos.set(l), error: () => {} });
+    this.api.pedidos(true).subscribe({
+      next: (l) => {
+        this.porPreparar.set(l.filter((p) => p.estado === 'Pendiente'));
+        this.enPreparacion.set(l.filter((p) => p.estado === 'En cocina'));
+      },
+      error: (e) => this.avisos.errorHttp(e),
+    });
   }
 
-  avanzar(p: Pedido, estado: string): void {
-    this.api.cambiarEstadoPedido(p.id, estado).subscribe({ next: () => this.cargar(), error: (e) => this.avisos.errorHttp(e) });
+  avanzar(p: Pedido, nuevoEstado: string): void {
+    this.api.cambiarEstadoPedido(p.id, nuevoEstado).subscribe({
+      next: () => this.cargar(),
+      error: (e) => this.avisos.errorHttp(e),
+    });
+  }
+
+  protected getDetalles(p: any): any[] {
+    return p.detalles || [];
+  }
+
+  protected getNombrePlato(d: any): string {
+    if (d.producto) return d.producto;
+    const plato = this.platos().find((p) => p.id === d.platoId);
+    return plato ? plato.nombre : `Plato #${d.platoId}`;
   }
 }

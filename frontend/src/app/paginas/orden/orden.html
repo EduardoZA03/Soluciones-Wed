@@ -57,7 +57,8 @@
                   @if (o.editable) {
                     <td class="text-end">
                       <div class="input-group input-group-sm justify-content-end flex-nowrap">
-                        <input class="form-control text-end cantidad-corta" type="number" min="0.001" step="0.001" [value]="it.cantidad"
+                        <!-- Step dinámico según el insumo del ítem de la tabla -->
+                        <input class="form-control text-end cantidad-corta" type="number" min="0" [step]="getStepInsumo(it.insumo.id)" [value]="it.cantidad"
                                aria-label="Cantidad" (input)="editar(it.id, 'cantidad', $any($event.target).value, it)">
                         <span class="input-group-text">{{ it.insumo.unidad }}</span>
                       </div>
@@ -103,7 +104,8 @@
                   <option [value]="i.id">{{ i.nombre }} ({{ i.unidad }})</option>
                 }
               </select>
-              <input #cant class="form-control form-control-sm cantidad-corta" type="number" min="0.001" step="0.001" placeholder="Cant." aria-label="Cantidad">
+              <!-- Step dinámico según el insumo seleccionado en el select de abajo -->
+              <input #cant class="form-control form-control-sm cantidad-corta" type="number" min="0" [step]="getStepInsumo(ins.value)" placeholder="Cant." aria-label="Cantidad">
               <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" (click)="agregar(ins.value, cant.value); cant.value = ''">
                 <i class="bi bi-plus-lg"></i> Agregar
               </button>

@@ -105,6 +105,19 @@ export class Orden implements OnInit {
     });
   }
 
+  /** Devuelve el step dinámico según si el insumo es por unidad o peso (kilos) */
+  protected getStepInsumo(insumoId: string | number | null): string {
+    if (!insumoId) return '1';
+    const insumo = this.insumos().find((i) => i.id === Number(insumoId));
+    if (!insumo) return '1';
+
+    const unidad = (insumo.unidad || '').toLowerCase();
+    if (unidad.includes('kg') || unidad.includes('kilo') || unidad.includes('gramo')) {
+      return '0.01';
+    }
+    return '1';
+  }
+
   private enviar(peticion: import('rxjs').Observable<ResultadoEnvio>): void {
     this.enviando.set(true);
     peticion.subscribe({

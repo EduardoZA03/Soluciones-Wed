@@ -27,7 +27,7 @@
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead>
-        <tr><th class="ps-4">#</th><th>Cliente</th><th>Mesero</th><th>Plato</th><th>Cant.</th><th>Mesa</th><th>Estado</th><th class="text-end pe-4">Acciones</th></tr>
+        <tr><th class="ps-4">#</th><th>Cliente</th><th>Mesero</th><th>Platos / Ítems</th><th>Mesa</th><th>Estado</th><th class="text-end pe-4">Acciones</th></tr>
       </thead>
       <tbody>
         @for (p of visibles(); track p.id; let i = $index) {
@@ -36,23 +36,31 @@
             <td class="fw-medium">{{ p.cliente }}</td>
             <td>{{ p.mesero }}</td>
             <td>
-              {{ p.producto }}
+              @if (getDetalles(p).length > 0) {
+                <ul class="list-unstyled mb-0">
+                  @for (d of getDetalles(p); track d.id) {
+                    <li><span class="badge bg-secondary me-1">{{ d.cantidad }}x</span> {{ getNombrePlato(d) }}</li>
+                  }
+                </ul>
+              }
               @if (p.stockDescontado) {
-                <i class="bi bi-box-arrow-down text-success ms-1" title="Insumos descontados del inventario"></i>
+                <small class="text-success d-block mt-1"><i class="bi bi-box-arrow-down me-1"></i>Insumos descontados</small>
               }
             </td>
-            <td>{{ p.cantidad }}</td>
             <td>{{ p.mesa }}</td>
             <td><span class="badge rounded-pill bg-{{ tono(p.estado) }}-subtle text-{{ tono(p.estado) }}-emphasis">{{ p.estado }}</span></td>
             <td class="pe-4">
-              <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" (click)="cambiar(p)">Cambiar</button>
-                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" (click)="eliminar(p)">Eliminar</button>
+              <div class="d-flex justify-content-end gap-1">
+                @if (p.estado !== 'Entregado') {
+                  <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" (click)="editar(p)" title="Editar pedido">Editar</button>
+                }
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill" (click)="cambiar(p)" title="Avanzar estado">Cambiar</button>
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill" (click)="eliminar(p)" title="Eliminar pedido">Eliminar</button>
               </div>
             </td>
           </tr>
         } @empty {
-          <tr><td colspan="8" class="text-center text-body-secondary py-5">{{ cargando() ? 'Cargando…' : 'No hay pedidos registrados.' }}</td></tr>
+          <tr><td colspan="7" class="text-center text-body-secondary py-5">{{ cargando() ? 'Cargando…' : 'No hay pedidos registrados.' }}</td></tr>
         }
       </tbody>
     </table>
@@ -60,36 +68,22 @@
 </div>
 
 @if (modalAbierto()) {
-  <app-modal titulo="Nuevo pedido" (cerrar)="modalAbierto.set(false)">
+  <app-modal [titulo]="editandoId() ? 'Editar pedido' : 'Nuevo pedido'" (cerrar)="modalAbierto.set(false)">
     <form [formGroup]="form" (ngSubmit)="registrar()" novalidate>
       <div class="row g-3">
-        <div class="col-6">
+        <div class="col-4">
           <label for="cliente" class="form-label">Cliente</label>
           <input id="cliente" class="form-control" formControlName="cliente" [class.is-invalid]="invalido('cliente')">
         </div>
-        <div class="col-6">
+        <div class="col-4">
           <label for="mesero" class="form-label">Mesero</label>
           <input id="mesero" class="form-control" formControlName="mesero" [class.is-invalid]="invalido('mesero')">
         </div>
-        <div class="col-12">
-          <label for="platoId" class="form-label">Plato de la carta</label>
-          <select id="platoId" class="form-select" formControlName="platoId" [class.is-invalid]="invalido('platoId')">
-            <option [ngValue]="null">Elige un plato…</option>
-            @for (pl of platos(); track pl.id) {
-              <option [ngValue]="pl.id">{{ pl.nombre }} — S/ {{ pl.precio | number: '1.2-2' }}</option>
-            }
-          </select>
-          <div class="form-text">Al registrar se descuentan del inventario los insumos de su receta.</div>
-        </div>
-        <div class="col-4">
-          <label for="cantidad" class="form-label">Cantidad</label>
-          <input id="cantidad" type="number" min="1" class="form-control" formControlName="cantidad" [class.is-invalid]="invalido('cantidad')">
-        </div>
-        <div class="col-4">
+        <div class="col-2">
           <label for="mesa" class="form-label">Mesa</label>
           <input id="mesa" type="number" min="1" class="form-control" formControlName="mesa" [class.is-invalid]="invalido('mesa')">
         </div>
-        <div class="col-4">
+        <div class="col-2">
           <label for="estado" class="form-label">Estado</label>
           <select id="estado" class="form-select" formControlName="estado">
             @for (e of estados; track e) {
@@ -97,10 +91,43 @@
             }
           </select>
         </div>
+
+        <div class="col-12"><hr class="my-2"></div>
+
+        <div class="col-12 d-flex justify-content-between align-items-center">
+          <h5 class="mb-0 fs-6 fw-bold">Platos y Adicionales (Carrito)</h5>
+          <button type="button" class="btn btn-sm btn-outline-primary rounded-pill" (click)="agregarItem()">
+            <i class="bi bi-plus-circle me-1"></i>Añadir otro plato/adicional
+          </button>
+        </div>
+
+        <div class="col-12" formArrayName="detalles">
+          @for (item of detalles.controls; track $index; let i = $index) {
+            <div [formGroupName]="i" class="row g-2 align-items-center mb-2 p-2 border rounded bg-light">
+              <div class="col-7">
+                <select class="form-select form-select-sm" formControlName="platoId">
+                  <option [ngValue]="null">Selecciona un plato o bebida…</option>
+                  @for (pl of platos(); track pl.id) {
+                    <option [ngValue]="pl.id">{{ pl.nombre }} — S/ {{ pl.precio | number: '1.2-2' }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-3">
+                <input type="number" min="1" class="form-control form-control-sm" formControlName="cantidad" placeholder="Cant.">
+              </div>
+              <div class="col-2 text-end">
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="removerItem(i)" title="Quitar ítem">
+                  <i class="bi bi-trash"></i>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
       </div>
+
       <div class="d-flex justify-content-end gap-2 mt-4">
         <button type="button" class="btn btn-outline-secondary rounded-pill px-4" (click)="modalAbierto.set(false)">Cancelar</button>
-        <button type="submit" class="btn btn-primary rounded-pill px-4">Registrar</button>
+        <button type="submit" class="btn btn-primary rounded-pill px-4">{{ editandoId() ? 'Actualizar' : 'Registrar' }}</button>
       </div>
     </form>
   </app-modal>

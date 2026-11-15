@@ -53,6 +53,10 @@ export class ApiService {
     return this.http.post<Mensaje>('/api/pedidos', p);
   }
 
+  actualizarPedido(id: number, p: object): Observable<Mensaje> {
+    return this.http.put<Mensaje>(`/api/pedidos/${id}`, p);
+  }
+
   /** Sin estado pasa al siguiente del ciclo. */
   cambiarEstadoPedido(id: number, estado?: string): Observable<Pedido> {
     return this.http.patch<Pedido>(`/api/pedidos/${id}/estado`, estado ? { estado } : null);

@@ -1,13 +1,18 @@
 package com.calsoft.modelo;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -44,6 +49,11 @@ public class Pedido {
 
     @Column(name = "creado_en", updatable = false)
     private OffsetDateTime creadoEn;
+
+    /** Platos del pedido. producto, cantidad y platoId quedan como resumen (inicio y reportes). */
+    @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("id")
+    private List<PedidoDetalle> detalles = new ArrayList<>();
 
     @PrePersist
     void alCrear() {

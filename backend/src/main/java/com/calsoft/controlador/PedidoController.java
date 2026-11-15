@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -50,18 +51,27 @@ public class PedidoController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Mensaje crear(@Valid @RequestBody PedidoRequest r) {
+        Pedido p = new Pedido();
+        p.setCliente(r.cliente().trim());
+        p.setMesero(r.mesero().trim());
+        p.setMesa(r.mesa());
+        p.setEstado(estado(r));
+        return new Mensaje("Pedido registrado. " + inventario.registrarPedido(p, r.detalles(), UsuarioActual.nombre()));
+    }
+
+    /** Cambia los platos de un pedido no entregado; el stock se recalcula. */
+    @PutMapping("/{id}")
+    public Mensaje actualizar(@PathVariable Integer id, @Valid @RequestBody PedidoRequest r) {
+        return new Mensaje("Pedido actualizado. "
+                + inventario.actualizarPedido(id, r, estado(r), UsuarioActual.nombre()));
+    }
+
+    private static String estado(PedidoRequest r) {
         String estado = r.estado() == null || r.estado().isBlank() ? "Pendiente" : r.estado();
         if (!Pedido.ESTADOS.contains(estado)) {
             throw new ValidacionException("Estado inválido");
         }
-        Pedido p = new Pedido();
-        p.setCliente(r.cliente().trim());
-        p.setMesero(r.mesero().trim());
-        p.setPlatoId(r.platoId());
-        p.setCantidad(r.cantidad());
-        p.setMesa(r.mesa());
-        p.setEstado(estado);
-        return new Mensaje("Pedido registrado. " + inventario.registrarPedido(p, UsuarioActual.nombre()));
+        return estado;
     }
 
     /** Sin estado en el cuerpo pasa al siguiente del ciclo; con estado, lo fija. */

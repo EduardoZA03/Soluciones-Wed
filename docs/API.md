@@ -57,7 +57,8 @@ negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 | POST | `/platos/{id}/receta` | Admin, Cocina | `{insumoId, cantidad}` agrega o cambia un ingrediente |
 | DELETE | `/platos/{id}/receta/{recetaId}` | Admin, Cocina | Quita un ingrediente |
 | GET | `/pedidos?activos=` | Admin, Mesero, Empleado, Cocina | Pedidos |
-| POST | `/pedidos` | Admin, Mesero, Empleado | `{cliente, mesero, platoId, cantidad, mesa}` · descuenta insumos por receta |
+| POST | `/pedidos` | Admin, Mesero, Empleado | `{cliente, mesero, mesa, estado, detalles:[{platoId, cantidad}]}` · descuenta los insumos de cada receta |
+| PUT | `/pedidos/{id}` | Admin, Mesero, Empleado | Mismo cuerpo; devuelve al stock lo descontado antes y descuenta lo nuevo · 400 si ya fue entregado |
 | PATCH | `/pedidos/{id}/estado` | + Cocina | Sin cuerpo: siguiente estado; `{estado}`: lo fija |
 | DELETE | `/pedidos/{id}` | Admin, Mesero, Empleado | |
 | GET / POST | `/reservas` | Admin, Mesero, Empleado | |

@@ -66,6 +66,14 @@ erDiagram
         int plato_id FK
         boolean stock_descontado "evita procesar dos veces"
     }
+    pedido_detalles {
+        int id PK
+        int pedido_id FK
+        int plato_id FK
+        varchar producto
+        int cantidad
+        numeric precio_unitario
+    }
     movimientos {
         int id PK
         int insumo_id FK
@@ -126,7 +134,8 @@ erDiagram
     proveedores ||--o{ ordenes_compra : "recibe"
     platos ||--o{ recetas : "se prepara con"
     inventario ||--o{ recetas : "se usa en"
-    platos ||--o{ pedidos : "se vende en"
+    pedidos ||--|{ pedido_detalles : "contiene"
+    platos ||--o{ pedido_detalles : "se vende en"
     inventario ||--o{ movimientos : "kardex"
     inventario ||--o{ alertas : "genera"
     alertas |o--o{ ordenes_compra : "origina"
@@ -145,6 +154,7 @@ erDiagram
 | `categorias` | Tabla maestra: clasificación de insumos (antes era un texto dentro del insumo) | HU-02 |
 | `proveedores` | Datos del proveedor y conexión a su API | HU-06, HU-07 |
 | `platos`, `recetas` | Carta y cantidad de cada insumo por porción | HU-03 |
+| `pedido_detalles` | Platos de cada pedido (carrito del POS) con cantidad y precio de venta; `pedidos.producto` y `pedidos.cantidad` quedan como resumen | HU-03 |
 | `movimientos` | Kardex: cada cambio de stock con motivo y referencia; también es el histórico que usa la IA | HU-02, HU-03, HU-05 |
 | `alertas` | Alertas automáticas de stock mínimo y vencimiento | HU-04 |
 | `ordenes_compra`, `orden_items` | Orden con proveedor, insumos, cantidades, total y respuesta del proveedor | HU-06, HU-07, HU-08 |

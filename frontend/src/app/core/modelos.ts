@@ -90,6 +90,16 @@ export interface Pedido {
   platoId: number | null;
   stockDescontado: boolean;
   creadoEn: string;
+  detalles: PedidoDetalle[];
+}
+
+/** Un plato del carrito del pedido. */
+export interface PedidoDetalle {
+  id: number;
+  platoId: number | null;
+  producto: string;
+  cantidad: number;
+  precioUnitario: number | null;
 }
 
 export interface Reserva {

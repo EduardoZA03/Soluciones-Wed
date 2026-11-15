@@ -14,4 +14,9 @@ public interface MovimientoRepository extends JpaRepository<Movimiento, Integer>
 
     @Query("SELECT m FROM Movimiento m WHERE m.insumo.id = ?1 ORDER BY m.creadoEn DESC, m.id DESC")
     List<Movimiento> ultimosDeInsumo(Integer insumoId, Pageable pagina);
+
+    /** Salidas netas por insumo de una referencia (p. ej. PED-5): filas {insumo, cantidad}. */
+    @Query("SELECT m.insumo, SUM(m.cantidad) FROM Movimiento m WHERE m.tipo = 'SALIDA' AND m.referencia = ?1 "
+            + "GROUP BY m.insumo")
+    List<Object[]> salidasPorInsumo(String referencia);
 }

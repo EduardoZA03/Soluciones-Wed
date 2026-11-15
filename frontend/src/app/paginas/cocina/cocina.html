@@ -18,8 +18,12 @@
           @for (p of col.lista; track p.id) {
             <li class="list-group-item border rounded-3 d-flex justify-content-between align-items-start gap-3">
               <div>
-                <div class="fw-semibold">{{ p.producto }} <span class="text-body-tertiary">× {{ p.cantidad }}</span></div>
-                <div class="small text-body-secondary">Mesa {{ p.mesa }} · {{ p.cliente }} · Mesero: {{ p.mesero }}</div>
+                <div class="small text-body-secondary mb-1">Mesa <strong>{{ p.mesa }}</strong> · Cliente: <strong>{{ p.cliente }}</strong> · Mesero: {{ p.mesero }}</div>
+                <ul class="list-unstyled mb-0">
+                  @for (d of getDetalles(p); track d.id) {
+                    <li><span class="badge bg-secondary me-1">{{ d.cantidad }}x</span> {{ getNombrePlato(d) }}</li>
+                  }
+                </ul>
               </div>
               <button type="button" class="btn btn-sm rounded-pill text-nowrap {{ col.clase }}" (click)="avanzar(p, col.estado)">
                 <i class="bi bi-{{ col.icono }} me-1"></i>{{ col.boton }}

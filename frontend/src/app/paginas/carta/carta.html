@@ -51,7 +51,8 @@
                 <option [value]="i.id">{{ i.nombre }} ({{ i.unidad }})</option>
               }
             </select>
-            <input #cant class="form-control cantidad-corta" type="number" min="0.001" step="0.001" placeholder="Cant." aria-label="Cantidad por porción">
+            <!-- Input con step dinámico según el insumo seleccionado -->
+            <input #cant class="form-control cantidad-corta" type="number" min="0" [step]="getStepInsumo(ins.value)" placeholder="Cant." aria-label="Cantidad por porción">
             <button type="button" class="btn btn-primary" title="Agregar a la receta" (click)="agregarIngrediente(p, ins.value, cant.value); cant.value = ''">
               <i class="bi bi-plus-lg"></i>
             </button>

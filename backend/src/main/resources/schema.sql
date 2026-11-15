@@ -115,6 +115,23 @@ ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS plato_id INTEGER REFERENCES platos 
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS stock_descontado BOOLEAN NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS idx_pedidos_estado ON pedidos (estado);
 
+-- Platos de cada pedido (carrito del POS)
+CREATE TABLE IF NOT EXISTS pedido_detalles (
+    id              SERIAL PRIMARY KEY,
+    pedido_id       INTEGER       NOT NULL REFERENCES pedidos (id) ON DELETE CASCADE,
+    plato_id        INTEGER       REFERENCES platos (id) ON DELETE SET NULL,
+    producto        VARCHAR(100)  NOT NULL,
+    cantidad        INTEGER       NOT NULL CHECK (cantidad > 0),
+    precio_unitario NUMERIC(10,2)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pedido_detalles_pedido ON pedido_detalles (pedido_id);
+
+-- Pedidos de un solo plato registrados antes del carrito
+INSERT INTO pedido_detalles (pedido_id, plato_id, producto, cantidad)
+SELECT p.id, p.plato_id, p.producto, p.cantidad FROM pedidos p
+WHERE NOT EXISTS (SELECT 1 FROM pedido_detalles d WHERE d.pedido_id = p.id);
+
 CREATE TABLE IF NOT EXISTS reservas (
     id        SERIAL PRIMARY KEY,
     cliente   VARCHAR(100) NOT NULL,

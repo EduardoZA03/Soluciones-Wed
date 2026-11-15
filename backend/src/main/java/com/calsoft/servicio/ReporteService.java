@@ -53,7 +53,7 @@ public class ReporteService {
     public Map<String, Object> reportes() {
         Map<String, Object> r = new LinkedHashMap<>(resumen());
         r.put("usuariosPorRol", conteos("SELECT rol, COUNT(*) FROM usuarios GROUP BY rol ORDER BY 2 DESC"));
-        r.put("topProductos", conteos("SELECT producto, SUM(cantidad) FROM pedidos GROUP BY producto ORDER BY 2 DESC LIMIT 5"));
+        r.put("topProductos", conteos("SELECT producto, SUM(cantidad) FROM pedido_detalles GROUP BY producto ORDER BY 2 DESC LIMIT 5"));
         r.put("topConsumo", conteos("SELECT i.producto, SUM(m.cantidad * i.precio) FROM movimientos m "
                 + "JOIN inventario i ON i.id = m.insumo_id WHERE m.tipo = 'SALIDA' AND m.creado_en >= CURRENT_DATE - 30 "
                 + "GROUP BY i.producto ORDER BY 2 DESC LIMIT 5"));
