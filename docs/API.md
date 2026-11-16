@@ -98,7 +98,7 @@ completa para los selectores (por ejemplo, la lista de insumos al armar una rece
 | GET | `/alertas/pendientes` | Admin, Almacén | `{cantidad}` para el menú |
 | POST | `/alertas/{id}/atender` | Admin, Almacén | Marca como atendida |
 | POST | `/alertas/{id}/orden` | Admin, Almacén | Crea orden en Borrador con la cantidad sugerida por la IA |
-| GET | `/prediccion?dias=7\|14\|30` | Admin | Predicción por insumo |
+| GET | `/prediccion?dias=7\|14\|30` | Admin | Predicción por insumo: modelo ganador y parámetros, error vs. promedio simple, modelos evaluados, rango probable, stock de seguridad, historia y pronóstico para el gráfico |
 | POST | `/prediccion/ordenes` | Admin | `{items:[{insumoId, cantidad}]}` → `{ids}` (una orden por proveedor) |
 | GET | `/ordenes/pagina?estado=&pagina=&tamano=` | Admin, Almacén | Órdenes de compra paginadas |
 | GET | `/ordenes?estado=` | Admin, Almacén | Órdenes de compra |

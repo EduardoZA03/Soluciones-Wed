@@ -145,12 +145,27 @@ export interface Prediccion {
   diasConDatos: number;
   consumoDiario: number;
   consumoEstimado: number;
+  /** Rango probable del consumo del periodo (95 %). */
+  estimadoMinimo: number;
+  estimadoMaximo: number;
+  stockSeguridad: number;
   sugerido: number;
   diasCobertura: number | null;
   confianza: 'Alta' | 'Media' | 'Baja';
   tendencia: string;
   costoSugerido: number;
   conviene: boolean;
+  /** Modelo que ganó el backtesting y sus parámetros entrenados. */
+  modelo: string;
+  parametros: string;
+  /** Error (%) del modelo y del promedio simple en las 2 semanas de prueba. */
+  errorModelo: number | null;
+  errorReferencia: number | null;
+  mejora: number | null;
+  modelosEvaluados: { modelo: string; parametros: string; error: number }[];
+  historia: number[];
+  pronostico: number[];
+  banda: number;
 }
 
 export interface OrdenItem {

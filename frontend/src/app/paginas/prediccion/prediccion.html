@@ -3,7 +3,7 @@
     <h1 class="h2 fw-bold mb-1">Predicción de reposición
       <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis fs-6 align-middle"><i class="bi bi-stars"></i> IA</span>
     </h1>
-    <p class="text-body-secondary mb-0">Consumo esperado según el histórico y la estacionalidad semanal</p>
+    <p class="text-body-secondary mb-0">Cada insumo entrena varios modelos con su historia y usa el que menos se equivocó</p>
   </div>
   <div class="d-flex align-items-center gap-2">
     <label for="dias" class="text-body-secondary text-nowrap">Periodo:</label>
@@ -16,9 +16,13 @@
 </div>
 
 <div class="row g-3 mb-4">
-  <div class="col-6 col-lg-4"><app-stat-card etiqueta="Insumos a comprar" [valor]="seleccion().length" icono="cart-plus" tono="warning" /></div>
-  <div class="col-6 col-lg-4"><app-stat-card etiqueta="Costo estimado" [valor]="'S/ ' + (costo() | number: '1.2-2')" icono="wallet2" tono="success" /></div>
-  <div class="col-12 col-lg-4"><app-stat-card etiqueta="Periodo" [valor]="dias() + ' días'" icono="calendar-range" tono="info" /></div>
+  <div class="col-6 col-lg-3"><app-stat-card etiqueta="Insumos a comprar" [valor]="seleccion().length" icono="cart-plus" tono="warning" /></div>
+  <div class="col-6 col-lg-3"><app-stat-card etiqueta="Costo estimado" [valor]="'S/ ' + (costo() | number: '1.2-2')" icono="wallet2" tono="success" /></div>
+  <div class="col-6 col-lg-3">
+    <app-stat-card etiqueta="Error de la IA" [valor]="precision() ? (precision()!.ia | number: '1.0-1') + ' %' : '—'" icono="cpu" tono="primary"
+                   [sub]="precision() ? 'Promedio simple: ' + (precision()!.promedio | number: '1.0-1') + ' %' : 'Sin historia suficiente'" />
+  </div>
+  <div class="col-6 col-lg-3"><app-stat-card etiqueta="Periodo" [valor]="dias() + ' días'" icono="calendar-range" tono="info" /></div>
 </div>
 
 <div class="card mb-3">
@@ -29,7 +33,7 @@
           <th class="ps-4"><span class="visually-hidden">Incluir</span></th>
           <th>Insumo</th><th class="text-end">Stock</th><th class="text-end">Consumo diario</th>
           <th class="text-end">Estimado {{ dias() }} días</th><th class="text-end">Cobertura</th>
-          <th>Tendencia</th><th>Confianza</th><th class="pe-4">Comprar</th>
+          <th>Modelo</th><th>Confianza</th><th class="pe-4">Comprar</th>
         </tr>
       </thead>
       <tbody>
@@ -44,13 +48,26 @@
             </td>
             <td class="text-end text-nowrap">{{ f.insumo.stock }} {{ f.insumo.unidad }}</td>
             <td class="text-end">{{ f.consumoDiario }}</td>
-            <td class="text-end fw-medium">{{ f.consumoEstimado }}</td>
+            <td class="text-end fw-medium">{{ f.consumoEstimado }}
+              <div class="small text-body-tertiary fw-normal text-nowrap">{{ f.estimadoMinimo }} – {{ f.estimadoMaximo }}</div>
+            </td>
             <td class="text-end text-nowrap">
               @if (f.diasCobertura === null) { — } @else {
                 <span [class.text-danger]="f.diasCobertura < dias()" [class.fw-semibold]="f.diasCobertura < dias()">{{ f.diasCobertura }} días</span>
               }
             </td>
-            <td class="small">{{ f.tendencia }}</td>
+            <td class="small">
+              <button type="button" class="btn btn-link btn-sm p-0 text-start text-decoration-none" (click)="alternar(f)"
+                      [attr.aria-expanded]="abierto() === f.insumo.id">
+                <i class="bi" [class.bi-chevron-down]="abierto() !== f.insumo.id" [class.bi-chevron-up]="abierto() === f.insumo.id"></i>
+                {{ f.modelo }}
+              </button>
+              @if (f.errorModelo !== null) {
+                <div class="text-body-tertiary">error {{ f.errorModelo }} % · {{ f.tendencia }}</div>
+              } @else {
+                <div class="text-body-tertiary">{{ f.tendencia }}</div>
+              }
+            </td>
             <td><span class="badge rounded-pill bg-{{ tono(f.confianza) }}-subtle text-{{ tono(f.confianza) }}-emphasis">{{ f.confianza }}</span></td>
             <td class="pe-4">
               <div class="input-group input-group-sm flex-nowrap">
@@ -60,6 +77,45 @@
               </div>
             </td>
           </tr>
+          @if (abierto() === f.insumo.id) {
+            <tr class="table-light">
+              <td></td>
+              <td colspan="8" class="py-3 pe-4">
+                <div class="row g-4">
+                  <div class="col-lg-7">
+                    <h3 class="h6 fw-semibold mb-2">{{ f.insumo.nombre }}: consumo diario ({{ f.insumo.unidad }})</h3>
+                    <app-grafico-pronostico [historia]="f.historia" [pronostico]="f.pronostico" [banda]="f.banda" />
+                  </div>
+                  <div class="col-lg-5 small">
+                    <h3 class="h6 fw-semibold mb-2">Modelos evaluados (2 semanas que no vieron)</h3>
+                    @if (f.modelosEvaluados.length) {
+                      <table class="table table-sm mb-2">
+                        <thead><tr><th>Modelo</th><th>Parámetros</th><th class="text-end">Error</th></tr></thead>
+                        <tbody>
+                          @for (m of f.modelosEvaluados; track m.modelo; let primero = $first) {
+                            <tr [class.fw-semibold]="primero">
+                              <td>@if (primero) { <i class="bi bi-trophy-fill text-warning me-1"></i> }{{ m.modelo }}</td>
+                              <td class="text-body-secondary">{{ m.parametros || '—' }}</td>
+                              <td class="text-end">{{ m.error }} %</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                      @if (f.mejora !== null) {
+                        <p class="mb-2">{{ f.mejora > 0 ? 'Se equivoca un ' + f.mejora + ' % menos' : 'No mejora' }} que el promedio simple.</p>
+                      }
+                    } @else {
+                      <p class="text-body-secondary">Menos de 14 días con consumo: no hay historia suficiente para entrenar y evaluar.</p>
+                    }
+                    <p class="mb-0 text-body-secondary">
+                      Stock de seguridad: <b>{{ f.stockSeguridad }} {{ f.insumo.unidad }}</b> (variación posible en los 2 días de entrega) ·
+                      stock mínimo: {{ f.insumo.stockMinimo }} {{ f.insumo.unidad }}. Se usa el mayor.
+                    </p>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          }
         } @empty {
           <tr><td colspan="9" class="text-center text-body-secondary py-5">{{ cargando() ? 'Calculando…' : 'No hay insumos.' }}</td></tr>
         }
@@ -78,10 +134,15 @@
 <div class="card"><div class="card-body small">
   <h2 class="h6 fw-semibold"><i class="bi bi-cpu me-1"></i>¿Cómo predice el modelo?</h2>
   <ol class="mb-2">
-    <li><b>Aprende la estacionalidad semanal</b> de las salidas de las últimas 8 semanas (los fines de semana suelen ser más altos).</li>
-    <li><b>Estima el nivel de consumo</b> con suavizado exponencial, dando más peso a los días recientes (α = 0.3).</li>
-    <li><b>Pronostica</b> el periodo elegido: nivel × factor de cada día de la semana.</li>
-    <li><b>Sugiere comprar</b>: consumo estimado + stock mínimo − stock actual (redondeado hacia arriba).</li>
+    <li><b>Entrena</b> con el consumo diario de las últimas 8 semanas (salidas del kardex) varios modelos: Holt-Winters
+      (nivel, tendencia y estacionalidad semanal), suavizado exponencial y dos referencias simples. Cada uno elige sus
+      parámetros (α, β, γ) probando combinaciones con la historia.</li>
+    <li><b>Se evalúa</b>: entrena con las primeras 6 semanas, pronostica las 2 últimas sin haberlas visto y mide su error.
+      Gana el que menos se equivocó; si una referencia simple gana, se usa esa.</li>
+    <li><b>Pronostica</b> el periodo elegido con el modelo ganador reentrenado con toda la historia, con un rango probable del 95 %.</li>
+    <li><b>Sugiere comprar</b>: consumo estimado + colchón − stock actual, donde el colchón es el mayor entre el stock mínimo
+      y el stock de seguridad (cuánto puede variar el consumo mientras llega el pedido).</li>
   </ol>
-  <p class="mb-0 text-body-secondary">La <b>confianza</b> sale del error del modelo al pronosticar el pasado (Alta &lt; 25 %, Media &lt; 45 %). La <b>cobertura</b> indica para cuántos días alcanza el stock.</p>
+  <p class="mb-0 text-body-secondary">La <b>confianza</b> sale del error en esas 2 semanas de prueba (Alta &lt; 25 %, Media &lt; 45 %).
+    Haz clic en el modelo de un insumo para ver su gráfico y la comparación entre modelos.</p>
 </div></div>

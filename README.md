@@ -32,7 +32,7 @@ Curso **Soluciones Web y Aplicaciones Distribuidas** — Universidad Privada del
 | Frontend | **Angular 20** (componentes standalone, signals, formularios reactivos, lazy loading), **Bootstrap 5.3**, Bootstrap Icons, html5-qrcode |
 | Backend | **Spring Boot 3.5** (Java 17): Spring Web (API REST), **Spring Data JPA** (Hibernate), Bean Validation, **Spring Security + JWT** |
 | Base de datos | PostgreSQL 14+ (el backend crea la base, aplica el esquema y siembra datos demo) |
-| IA | Pronóstico de consumo: suavizado exponencial con estacionalidad semanal |
+| IA | Pronóstico de consumo: Holt-Winters y otros modelos de series de tiempo, entrenados y evaluados por insumo (backtesting) |
 | Interoperabilidad | Cliente REST (`RestClient`) que envía órdenes JSON al proveedor; proveedor simulado incluido |
 | QR | Generación con ZXing (backend), lectura con la cámara (html5-qrcode) o lectora USB |
 

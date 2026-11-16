@@ -12,7 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.SplittableRandom;
 import java.util.logging.Logger;
+import java.util.random.RandomGenerator;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.io.ClassPathResource;
@@ -36,11 +39,15 @@ public class EsquemaYDatosIniciales implements ApplicationRunner {
     private final JdbcTemplate jdbc;
     private final PasswordEncoder encoder;
     private final AlertaService alertas;
+    /** Si el histórico demo se mantiene al día (desactivar cuando el restaurante use datos reales). */
+    private final boolean historialDemo;
 
-    public EsquemaYDatosIniciales(JdbcTemplate jdbc, PasswordEncoder encoder, AlertaService alertas) {
+    public EsquemaYDatosIniciales(JdbcTemplate jdbc, PasswordEncoder encoder, AlertaService alertas,
+            @Value("${calsoft.demo.historial:true}") boolean historialDemo) {
         this.jdbc = jdbc;
         this.encoder = encoder;
         this.alertas = alertas;
+        this.historialDemo = historialDemo;
     }
 
     @Override
@@ -57,6 +64,9 @@ public class EsquemaYDatosIniciales implements ApplicationRunner {
         sembrarReservas();
         sembrarPedidos();
         sembrarHistorial();
+        if (historialDemo) {
+            completarHistorial();
+        }
         alertas.evaluarTodo();
         LOG.info("CalSoft: base de datos lista");
     }
@@ -188,30 +198,74 @@ public class EsquemaYDatosIniciales implements ApplicationRunner {
      * domingos, con algo de ruido) para que el modelo de IA tenga datos.
      * Son registros históricos: no cambian el stock actual.
      */
+    private static final Map<String, Double> CONSUMO_BASE = Map.of("Pollo entero", 5.0, "Papas", 8.0,
+            "Rocoto", 1.8, "Arroz", 4.0, "Inca Kola 1.5L", 3.0, "Cerveza", 6.0);
+    private static final double[] FACTOR_DIA = {0.8, 0.75, 0.85, 0.95, 1.25, 1.5, 1.4}; // lunes..domingo
+
     private void sembrarHistorial() {
         if (!vacia("movimientos")) {
             return;
         }
-        Map<String, Double> consumoBase = Map.of("Pollo entero", 5.0, "Papas", 8.0, "Rocoto", 1.8,
-                "Arroz", 4.0, "Inca Kola 1.5L", 3.0, "Cerveza", 6.0);
-        double[] factorDia = {0.8, 0.75, 0.85, 0.95, 1.25, 1.5, 1.4}; // lunes..domingo
         Random azar = new Random(2026);
         List<Object[]> filas = new ArrayList<>();
         jdbc.query("SELECT id, producto FROM inventario ORDER BY id", rs -> {
-            Double base = consumoBase.get(rs.getString("producto"));
+            Double base = CONSUMO_BASE.get(rs.getString("producto"));
             if (base == null) {
                 return;
             }
             for (int d = 56; d >= 1; d--) {
                 LocalDate dia = LocalDate.now().minusDays(d);
-                double valor = base * factorDia[dia.getDayOfWeek().getValue() - 1]
-                        * (1 + (56 - d) * 0.003) * (0.85 + azar.nextDouble() * 0.3);
-                filas.add(new Object[] {rs.getInt("id"),
-                    BigDecimal.valueOf(valor).setScale(2, RoundingMode.HALF_UP), Timestamp.valueOf(dia.atTime(13, 0))});
+                filas.add(filaDemo(rs.getInt("id"), consumoDemo(base, dia, 56 - d, azar), dia));
             }
         });
+        insertarDemo(filas);
+        LOG.info("CalSoft: historial de consumo demo sembrado (" + filas.size() + " movimientos)");
+    }
+
+    /**
+     * Completa el histórico demo desde su último día hasta ayer, con la misma simulación.
+     * Sin esto, al pasar las semanas la IA vería solo días vacíos y pronosticaría cero.
+     * Cada día usa su propia semilla (SplittableRandom la mezcla bien, así semillas seguidas no dan
+     * el mismo ruido): el resultado es siempre el mismo para la misma fecha.
+     */
+    private void completarHistorial() {
+        LocalDate ultimo = jdbc.queryForObject(
+                "SELECT MAX(creado_en)::date FROM movimientos WHERE referencia = 'HIST'", LocalDate.class);
+        LocalDate primero = jdbc.queryForObject(
+                "SELECT MIN(creado_en)::date FROM movimientos WHERE referencia = 'HIST'", LocalDate.class);
+        LocalDate ayer = LocalDate.now().minusDays(1);
+        if (ultimo == null || !ultimo.isBefore(ayer)) {
+            return;
+        }
+        List<Object[]> filas = new ArrayList<>();
+        jdbc.query("SELECT id, producto FROM inventario ORDER BY id", rs -> {
+            Double base = CONSUMO_BASE.get(rs.getString("producto"));
+            if (base == null) {
+                return;
+            }
+            for (LocalDate dia = ultimo.plusDays(1); !dia.isAfter(ayer); dia = dia.plusDays(1)) {
+                SplittableRandom azar = new SplittableRandom(dia.toEpochDay() * 1_000 + rs.getInt("id"));
+                int indice = (int) (dia.toEpochDay() - primero.toEpochDay());
+                filas.add(filaDemo(rs.getInt("id"), consumoDemo(base, dia, indice, azar), dia));
+            }
+        });
+        insertarDemo(filas);
+        LOG.info("CalSoft: historial demo completado hasta " + ayer + " (" + filas.size() + " movimientos)");
+    }
+
+    /** Consumo simulado: base × día de la semana × crecimiento leve (tope de 8 semanas) × ruido ±15 %. */
+    private static double consumoDemo(double base, LocalDate dia, int indice, RandomGenerator azar) {
+        return base * FACTOR_DIA[dia.getDayOfWeek().getValue() - 1]
+                * (1 + Math.min(indice, 55) * 0.003) * (0.85 + azar.nextDouble() * 0.3);
+    }
+
+    private static Object[] filaDemo(int insumoId, double valor, LocalDate dia) {
+        return new Object[] {insumoId, BigDecimal.valueOf(valor).setScale(2, RoundingMode.HALF_UP),
+            Timestamp.valueOf(dia.atTime(13, 0))};
+    }
+
+    private void insertarDemo(List<Object[]> filas) {
         jdbc.batchUpdate("INSERT INTO movimientos (insumo_id, tipo, cantidad, motivo, referencia, usuario, creado_en) "
                 + "VALUES (?, 'SALIDA', ?, 'Consumo histórico (datos demo)', 'HIST', 'sistema', ?)", filas);
-        LOG.info("CalSoft: historial de consumo demo sembrado (" + filas.size() + " movimientos)");
     }
 }

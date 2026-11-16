@@ -32,7 +32,7 @@ frontend en `frontend/src/app/…`.
 | Componente | Requisito | Implementación |
 |------------|-----------|----------------|
 | Registro de consumo integrado al POS | Interoperabilidad | Pedidos (POS) + recetas → movimientos SALIDA automáticos |
-| Predicción de reposición | Inteligencia artificial | Suavizado exponencial con estacionalidad semanal |
+| Predicción de reposición | Inteligencia artificial | Holt-Winters y otros modelos de series de tiempo, entrenados y evaluados por insumo |
 | Alertas de stock | Funcional | Alertas automáticas de stock mínimo y vencimiento |
 | Integración con proveedor | Interoperabilidad | API REST JSON + proveedor simulado |
 | Recepción de insumos | Funcional | QR con ZXing; lectura con cámara o lectora USB |
@@ -40,14 +40,27 @@ frontend en `frontend/src/app/…`.
 
 ## Sobre el módulo de IA
 
-Modelo de **pronóstico de series de tiempo** que aprende del histórico de
-salidas (variante simple de Holt-Winters):
+IA predictiva de **series de tiempo** (`servicio/Pronostico` y `servicio/PrediccionService`).
+Para cada insumo, con el consumo diario de las últimas 8 semanas (salidas del kardex):
 
-1. Factor por **día de la semana** (p. ej. el sábado se consume 1.5 veces el promedio).
-2. **Nivel** de consumo diario con **suavizado exponencial** (α = 0.3).
-3. **Pronóstico** del periodo: nivel × factor de cada día.
-4. **Sugerencia**: consumo estimado + stock mínimo − stock actual.
-5. **Confianza** según el error del modelo al pronosticar el pasado.
+1. **Entrena** cuatro modelos: **Holt-Winters** aditivo (nivel α, tendencia amortiguada β,
+   estacionalidad semanal γ), **suavizado exponencial** (α) y dos referencias simples
+   (*promedio de 4 semanas* e *ingenuo estacional*: repetir la semana pasada). Cada modelo
+   elige sus parámetros probando combinaciones y quedándose con la de menor error.
+2. **Evalúa** con *backtesting*: entrena con las primeras 6 semanas, pronostica las 2
+   últimas sin haberlas visto y mide el error real (WAPE). Gana el de menor error; si una
+   referencia simple gana, se usa esa.
+3. **Pronostica** 7, 14 o 30 días con el ganador reentrenado con toda la historia, con un
+   **rango probable del 95 %**.
+4. **Sugiere comprar**: consumo estimado + colchón − stock actual. El colchón es el mayor entre
+   el stock mínimo y el **stock de seguridad** (1.65 × desviación del error × √2 días de entrega).
+5. **Confianza** según el error del backtesting (Alta < 25 %, Media < 45 %).
 
-Al instalar se cargan 8 semanas de consumo de demostración; con el uso, las
-ventas del POS alimentan el histórico.
+La pantalla muestra, por insumo, el gráfico de consumo real y pronóstico, la tabla de modelos
+evaluados con su error y cuánto mejora frente al promedio simple. Hay pruebas unitarias en
+`src/test/java/com/calsoft/servicio/PronosticoTest.java` (`mvn test`).
+
+**Datos**: el histórico es **simulado** (`Consumo histórico (datos demo)`, referencia `HIST`):
+al instalar se cargan 8 semanas y, mientras `calsoft.demo.historial=true`, cada vez que arranca
+el backend se completan los días que faltan hasta ayer. Las ventas reales del POS se suman al
+histórico; cuando el restaurante use el sistema de verdad, poner `calsoft.demo.historial=false`.
