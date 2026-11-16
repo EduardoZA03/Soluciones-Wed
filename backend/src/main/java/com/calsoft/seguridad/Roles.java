@@ -20,7 +20,7 @@ public final class Roles {
 
     private static final Map<String, List<String>> MODULOS = Map.of(
             ADMIN, List.of("dashboard", "pedidos", "cocina", "reservas", "insumos", "categorias", "carta",
-                    "alertas", "prediccion", "kardex", "compras", "recepcion", "proveedores", "usuarios", "reportes"),
+                    "alertas", "prediccion", "kardex", "compras", "recepcion", "proveedores", "usuarios", "reportes", "auditoria"),
             ALMACEN, List.of("dashboard", "insumos", "categorias", "alertas", "kardex", "compras", "recepcion"),
             COCINA, List.of("dashboard", "cocina", "insumos", "carta"),
             MESERO, List.of("dashboard", "pedidos", "reservas"),

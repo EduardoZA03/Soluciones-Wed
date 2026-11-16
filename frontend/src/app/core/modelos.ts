@@ -86,10 +86,13 @@ export interface Pedido {
   producto: string;
   cantidad: number;
   mesa: number;
-  estado: 'Pendiente' | 'En cocina' | 'Entregado';
+  estado: 'Pendiente' | 'En cocina' | 'Entregado' | 'Anulado';
   platoId: number | null;
   stockDescontado: boolean;
   creadoEn: string;
+  creadoPor: string | null;
+  anuladoEn: string | null;
+  anuladoPor: string | null;
   detalles: PedidoDetalle[];
 }
 
@@ -213,7 +216,7 @@ export function tono(estado: string | null | undefined): string {
       return 'success';
     case 'En cocina': case 'Aprobada': case 'Enviada':
       return 'info';
-    case 'Cancelada': case 'AJUSTE': case 'Baja':
+    case 'Cancelada': case 'Anulado': case 'AJUSTE': case 'Baja':
       return 'secondary';
     case 'Rechazada': case 'Recibida con incidencia': case 'Bajo stock': case 'Vencido': case 'MERMA':
     case 'STOCK_MINIMO':
@@ -223,4 +226,38 @@ export function tono(estado: string | null | undefined): string {
     default:
       return 'warning';  // Pendiente, Borrador, Por vencer, VENCIMIENTO, Media
   }
+}
+
+/** Una página de resultados del servidor (paginación en el servidor). */
+export interface Pagina<T> {
+  contenido: T[];
+  pagina: number;
+  tamano: number;
+  totalElementos: number;
+  totalPaginas: number;
+}
+
+export interface ResumenPedidos {
+  porEstado: Record<string, number>;
+  meseros: string[];
+}
+
+export interface ResumenInsumos {
+  total: number;
+  bajoStock: number;
+  porVencer: number;
+  valorTotal: number;
+}
+
+/** Registro de auditoría de una tabla maestra (lo escribe un trigger de la base). */
+export interface Auditoria {
+  id: number;
+  tabla: string;
+  registroId: number | null;
+  registro: string | null;
+  accion: 'Crear' | 'Modificar' | 'Eliminar';
+  antes: Record<string, unknown> | null;
+  despues: Record<string, unknown> | null;
+  usuario: string;
+  creadoEn: string;
 }

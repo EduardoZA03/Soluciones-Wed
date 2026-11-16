@@ -15,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProveedorService {
 
     private final ProveedorRepository repo;
+    private final AuditoriaService auditoria;
 
-    public ProveedorService(ProveedorRepository repo) {
+    public ProveedorService(ProveedorRepository repo, AuditoriaService auditoria) {
         this.repo = repo;
+        this.auditoria = auditoria;
     }
 
     public List<Proveedor> listar() {
@@ -30,6 +32,7 @@ public class ProveedorService {
 
     @Transactional
     public Proveedor crear(Proveedor datos) {
+        auditoria.registrarUsuario();
         Proveedor p = new Proveedor();
         copiar(datos, p);
         p.setApiKey(vacioANull(datos.getApiKey()));
@@ -39,6 +42,7 @@ public class ProveedorService {
     /** Si la API key llega vacía al editar, se conserva la anterior. */
     @Transactional
     public Proveedor actualizar(Integer id, Proveedor datos) {
+        auditoria.registrarUsuario();
         Proveedor p = buscar(id);
         copiar(datos, p);
         if (datos.getApiKey() != null && !datos.getApiKey().isBlank()) {
@@ -49,6 +53,7 @@ public class ProveedorService {
 
     @Transactional
     public void eliminar(Integer id) {
+        auditoria.registrarUsuario();
         Proveedor p = buscar(id);
         if (repo.contarOrdenes(id) > 0) {
             throw new ValidacionException("No se puede eliminar \"" + p.getNombre()

@@ -3,6 +3,7 @@ package com.calsoft.servicio;
 import com.calsoft.dto.Dtos.DetallePedidoRequest;
 import com.calsoft.dto.Dtos.InsumoRequest;
 import com.calsoft.dto.Dtos.PedidoRequest;
+import com.calsoft.dto.Pagina;
 import com.calsoft.error.NoEncontradoException;
 import com.calsoft.error.ValidacionException;
 import com.calsoft.modelo.Categoria;
@@ -19,12 +20,15 @@ import com.calsoft.repositorio.PedidoRepository;
 import com.calsoft.repositorio.PlatoRepository;
 import com.calsoft.repositorio.ProveedorRepository;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,10 +48,11 @@ public class InventarioService {
     private final PlatoRepository platoRepo;
     private final PedidoRepository pedidoRepo;
     private final AlertaService alertas;
+    private final AuditoriaService auditoria;
 
     public InventarioService(InsumoRepository insumoRepo, CategoriaRepository categoriaRepo,
             ProveedorRepository proveedorRepo, MovimientoRepository movimientoRepo, PlatoRepository platoRepo,
-            PedidoRepository pedidoRepo, AlertaService alertas) {
+            PedidoRepository pedidoRepo, AlertaService alertas, AuditoriaService auditoria) {
         this.insumoRepo = insumoRepo;
         this.categoriaRepo = categoriaRepo;
         this.proveedorRepo = proveedorRepo;
@@ -55,6 +60,7 @@ public class InventarioService {
         this.platoRepo = platoRepo;
         this.pedidoRepo = pedidoRepo;
         this.alertas = alertas;
+        this.auditoria = auditoria;
     }
 
     // ---------- CRUD de insumos (HU-02) ----------
@@ -71,6 +77,26 @@ public class InventarioService {
                 .toList();
     }
 
+    /** Página de insumos con búsqueda y filtros resueltos en la base de datos. */
+    public Pagina<Insumo> paginaInsumos(String texto, Integer categoriaId, String estado, int pagina, int tamano) {
+        alertas.evaluarTodo();
+        String q = texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
+        LocalDate hoy = LocalDate.now();
+        return Pagina.de(insumoRepo.buscar(q, categoriaId, estado == null ? "" : estado.trim(), hoy,
+                hoy.plusDays(Insumo.DIAS_AVISO_VENCIMIENTO), Pagina.pedir(pagina, tamano, Sort.by("nombre"))));
+    }
+
+    /** Totales de las tarjetas de Insumos (sobre todo el inventario, no solo la página). */
+    public Map<String, Object> resumenInsumos() {
+        Object[] r = insumoRepo.resumen(LocalDate.now().plusDays(Insumo.DIAS_AVISO_VENCIMIENTO)).get(0);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("total", r[0]);
+        m.put("bajoStock", r[1]);
+        m.put("porVencer", r[2]);
+        m.put("valorTotal", r[3]);
+        return m;
+    }
+
     public Insumo buscar(Integer id) {
         return insumoRepo.findById(id).orElseThrow(() -> new NoEncontradoException("Insumo no encontrado"));
     }
@@ -78,6 +104,7 @@ public class InventarioService {
     /** Crea el insumo; si trae stock, lo registra como entrada inicial en el kardex. */
     @Transactional
     public Insumo crear(InsumoRequest r, String usuario) {
+        auditoria.registrarUsuario();
         Insumo i = new Insumo();
         copiar(r, i);
         i.setStock(r.stock() == null ? BigDecimal.ZERO : r.stock());
@@ -94,6 +121,7 @@ public class InventarioService {
     /** Actualiza los datos del insumo. El stock NO cambia aquí: solo con movimientos (kardex). */
     @Transactional
     public Insumo actualizar(Integer id, InsumoRequest r) {
+        auditoria.registrarUsuario();
         Insumo i = buscar(id);
         copiar(r, i);
         insumoRepo.flush();
@@ -104,6 +132,7 @@ public class InventarioService {
 
     @Transactional
     public void eliminar(Integer id) {
+        auditoria.registrarUsuario();
         Insumo i = buscar(id);
         if (insumoRepo.contarEnOrdenes(id) > 0) {
             throw new ValidacionException("No se puede eliminar \"" + i.getNombre()
@@ -126,6 +155,13 @@ public class InventarioService {
     }
 
     // ---------- Movimientos y kardex ----------
+
+    /** Página del kardex, lo más reciente primero. */
+    public Pagina<Movimiento> paginaKardex(Integer insumoId, String tipo, int pagina, int tamano) {
+        Sort orden = Sort.by(Sort.Direction.DESC, "creadoEn", "id");
+        return Pagina.de(movimientoRepo.buscar(insumoId, tipo == null || tipo.isBlank() ? null : tipo,
+                Pagina.pedir(pagina, tamano, orden)));
+    }
 
     public List<Movimiento> kardex(Integer insumoId, int limite) {
         PageRequest pagina = PageRequest.of(0, limite);
@@ -245,26 +281,62 @@ public class InventarioService {
      */
     @Transactional
     public String actualizarPedido(Integer id, PedidoRequest r, String estado, String usuario) {
-        Pedido p = pedidoRepo.findById(id).orElseThrow(() -> new NoEncontradoException("Pedido no encontrado"));
-        if ("Entregado".equals(p.getEstado())) {
-            throw new ValidacionException("El pedido ya fue entregado: no se puede editar");
-        }
+        Pedido p = pedidoModificable(id, "editar");
         p.setCliente(r.cliente().trim());
         p.setMesero(r.mesero().trim());
         p.setMesa(r.mesa());
         p.setEstado(estado);
+        devolverInsumos(p, "Edición de pedido: se devuelve lo descontado antes", usuario);
+        return registrarPedido(p, r.detalles(), usuario);
+    }
+
+    /**
+     * Anula un pedido no entregado en lugar de borrarlo: devuelve sus insumos al stock (con registro en
+     * el kardex) y guarda cuándo y quién lo anuló.
+     */
+    @Transactional
+    public String anularPedido(Integer id, String usuario) {
+        Pedido p = pedidoModificable(id, "anular");
+        String devuelto = devolverInsumos(p, "Pedido anulado: se devuelven sus insumos", usuario);
+        p.setEstado(Pedido.ANULADO);
+        p.setAnuladoEn(OffsetDateTime.now());
+        p.setAnuladoPor(usuario);
+        pedidoRepo.save(p);
+        return devuelto.isEmpty() ? "No había insumos que devolver." : "Se devolvieron al stock: " + devuelto + ".";
+    }
+
+    private Pedido pedidoModificable(Integer id, String accion) {
+        Pedido p = pedidoRepo.findById(id).orElseThrow(() -> new NoEncontradoException("Pedido no encontrado"));
+        if (Pedido.ANULADO.equals(p.getEstado())) {
+            throw new ValidacionException("El pedido está anulado: no se puede " + accion);
+        }
+        if ("Entregado".equals(p.getEstado())) {
+            throw new ValidacionException("El pedido ya fue entregado: no se puede " + accion);
+        }
+        return p;
+    }
+
+    /**
+     * Devuelve al stock lo que descontó el pedido. Queda en el kardex como salida negativa con la misma
+     * referencia, así la IA no lo cuenta como consumo.
+     *
+     * @return lo devuelto, p. ej. "Papas 0.4 kg, Arroz 0.15 kg"
+     */
+    private String devolverInsumos(Pedido p, String motivo, String usuario) {
         String referencia = "PED-" + p.getId();
+        StringBuilder devuelto = new StringBuilder();
         for (Object[] fila : movimientoRepo.salidasPorInsumo(referencia)) {
             Insumo insumo = (Insumo) fila[0];
             BigDecimal descontado = (BigDecimal) fila[1];
             if (descontado.signum() > 0) {
                 insumoRepo.sumarStock(insumo.getId(), descontado);
                 movimientoRepo.save(new Movimiento(insumo, "SALIDA", descontado.negate(),
-                        insumoRepo.stockActual(insumo.getId()), "Edición de pedido: se devuelve lo descontado antes",
-                        referencia, usuario));
+                        insumoRepo.stockActual(insumo.getId()), motivo, referencia, usuario));
+                devuelto.append(devuelto.isEmpty() ? "" : ", ").append(insumo.getNombre()).append(' ')
+                        .append(Numeros.texto(descontado)).append(' ').append(insumo.getUnidad());
             }
         }
         movimientoRepo.flush();
-        return registrarPedido(p, r.detalles(), usuario);
+        return devuelto.toString();
     }
 }

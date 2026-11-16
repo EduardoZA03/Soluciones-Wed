@@ -27,6 +27,8 @@ import lombok.Setter;
 public class Pedido {
 
     public static final List<String> ESTADOS = List.of("Pendiente", "En cocina", "Entregado");
+    /** Estado final de un pedido anulado: no se borra, para que quede el rastro. */
+    public static final String ANULADO = "Anulado";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -49,6 +51,16 @@ public class Pedido {
 
     @Column(name = "creado_en", updatable = false)
     private OffsetDateTime creadoEn;
+
+    /** Usuario que registró el pedido (la BD llena además creado_por_id). */
+    @Column(name = "creado_por", updatable = false)
+    private String creadoPor;
+
+    @Column(name = "anulado_en")
+    private OffsetDateTime anuladoEn;
+
+    @Column(name = "anulado_por")
+    private String anuladoPor;
 
     /** Platos del pedido. producto, cantidad y platoId quedan como resumen (inicio y reportes). */
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)

@@ -2,7 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  Alerta, Mensaje, OrdenCompra, Pedido, Plato, Prediccion, Reserva, ResultadoEnvio, Usuario,
+  Alerta, Auditoria, Mensaje, OrdenCompra, Pagina, Pedido, Plato, Prediccion, Reserva, ResultadoEnvio, ResumenPedidos,
+  Usuario,
 } from './modelos';
 
 /** Llamadas a la API para los módulos de operación, abastecimiento y administración. */
@@ -49,6 +50,18 @@ export class ApiService {
     return this.http.get<Pedido[]>('/api/pedidos', { params: { activos: soloActivos } });
   }
 
+  /** Paginación en el servidor, los más recientes primero. */
+  pedidosPagina(pagina: number, filtros: { estado?: string; mesero?: string } = {}, tamano = 10): Observable<Pagina<Pedido>> {
+    let params = new HttpParams().set('pagina', pagina).set('tamano', tamano);
+    if (filtros.estado) params = params.set('estado', filtros.estado);
+    if (filtros.mesero) params = params.set('mesero', filtros.mesero);
+    return this.http.get<Pagina<Pedido>>('/api/pedidos/pagina', { params });
+  }
+
+  pedidosResumen(): Observable<ResumenPedidos> {
+    return this.http.get<ResumenPedidos>('/api/pedidos/resumen');
+  }
+
   crearPedido(p: object): Observable<Mensaje> {
     return this.http.post<Mensaje>('/api/pedidos', p);
   }
@@ -62,8 +75,9 @@ export class ApiService {
     return this.http.patch<Pedido>(`/api/pedidos/${id}/estado`, estado ? { estado } : null);
   }
 
-  eliminarPedido(id: number): Observable<void> {
-    return this.http.delete<void>(`/api/pedidos/${id}`);
+  /** Los pedidos no se borran: se anulan y sus insumos vuelven al stock. */
+  anularPedido(id: number): Observable<Mensaje> {
+    return this.http.post<Mensaje>(`/api/pedidos/${id}/anular`, null);
   }
 
   // ---------- Reservas ----------
@@ -131,6 +145,18 @@ export class ApiService {
   }
 
   // ---------- Órdenes de compra ----------
+  auditoria(pagina: number, tabla?: string, tamano = 15): Observable<Pagina<Auditoria>> {
+    let params = new HttpParams().set('pagina', pagina).set('tamano', tamano);
+    if (tabla) params = params.set('tabla', tabla);
+    return this.http.get<Pagina<Auditoria>>('/api/auditoria/pagina', { params });
+  }
+
+  ordenesPagina(pagina: number, estado?: string, tamano = 10): Observable<Pagina<OrdenCompra>> {
+    let params = new HttpParams().set('pagina', pagina).set('tamano', tamano);
+    if (estado) params = params.set('estado', estado);
+    return this.http.get<Pagina<OrdenCompra>>('/api/ordenes/pagina', { params });
+  }
+
   ordenes(estado?: string): Observable<OrdenCompra[]> {
     const params = estado ? new HttpParams().set('estado', estado) : undefined;
     return this.http.get<OrdenCompra[]>('/api/ordenes', { params });

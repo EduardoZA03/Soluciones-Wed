@@ -2,15 +2,16 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { FormArray, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Modal } from '../../compartido/modal';
+import { Paginacion } from '../../compartido/paginacion';
 import { StatCard } from '../../compartido/stat-card';
 import { ApiService } from '../../core/api.service';
 import { AvisosService } from '../../core/avisos.service';
-import { ESTADOS_PEDIDO, Pedido, Plato, tono } from '../../core/modelos';
+import { ESTADOS_PEDIDO, Pagina, Pedido, Plato, ResumenPedidos, tono } from '../../core/modelos';
 
 /** POS: pedidos (ventas) con soporte para múltiples ítems y carrito. */
 @Component({
   selector: 'app-pedidos',
-  imports: [ReactiveFormsModule, Modal, StatCard, DecimalPipe],
+  imports: [ReactiveFormsModule, Modal, StatCard, DecimalPipe, Paginacion],
   templateUrl: './pedidos.html',
 })
 export class Pedidos implements OnInit {
@@ -20,24 +21,27 @@ export class Pedidos implements OnInit {
   protected readonly tono = tono;
   protected readonly estados = ESTADOS_PEDIDO;
 
-  protected readonly pedidos = signal<Pedido[]>([]);
+  /** Página actual (paginación en el servidor) y totales de todos los pedidos. */
+  protected readonly pagina = signal<Pagina<Pedido> | null>(null);
+  protected readonly numeroPagina = signal(0);
+  protected readonly totales = signal<ResumenPedidos | null>(null);
   protected readonly platos = signal<Plato[]>([]);
   protected readonly filtroMesero = signal('Todos');
   protected readonly modalAbierto = signal(false);
   protected readonly cargando = signal(true);
   protected readonly editandoId = signal<number | null>(null);
 
-  protected readonly meseros = computed(() => [...new Set(this.pedidos().map((p) => p.mesero))].sort());
-  protected readonly visibles = computed(() =>
-    this.filtroMesero() === 'Todos' ? this.pedidos() : this.pedidos().filter((p) => p.mesero === this.filtroMesero()));
-  
+  protected readonly meseros = computed(() => this.totales()?.meseros ?? []);
+  protected readonly visibles = computed(() => this.pagina()?.contenido ?? []);
+
   protected readonly resumen = computed(() => {
-    const l = this.pedidos();
+    const e = this.totales()?.porEstado ?? {};
+    const n = (k: string) => e[k] ?? 0;
     return {
-      total: l.length,
-      pendientes: l.filter((p) => p.estado === 'Pendiente').length,
-      cocina: l.filter((p) => p.estado === 'En cocina').length,
-      entregados: l.filter((p) => p.estado === 'Entregado').length,
+      total: n('Pendiente') + n('En cocina') + n('Entregado'),
+      pendientes: n('Pendiente'),
+      cocina: n('En cocina'),
+      entregados: n('Entregado'),
     };
   });
 
@@ -58,11 +62,32 @@ export class Pedidos implements OnInit {
     this.api.platos(true).subscribe({ next: (p) => this.platos.set(p), error: () => {} });
   }
 
+  /** Pide al servidor solo la página actual, con el filtro de mesero. */
   cargar(): void {
-    this.api.pedidos().subscribe({
-      next: (l) => { this.pedidos.set(l); this.cargando.set(false); },
+    const mesero = this.filtroMesero() === 'Todos' ? undefined : this.filtroMesero();
+    this.api.pedidosPagina(this.numeroPagina(), { mesero }).subscribe({
+      next: (p) => {
+        // Si la página quedó vacía (p. ej. tras anular el último), vuelve a la anterior.
+        if (p.contenido.length === 0 && p.pagina > 0) {
+          this.irA(p.pagina - 1);
+          return;
+        }
+        this.pagina.set(p);
+        this.cargando.set(false);
+      },
       error: (e: any) => { this.avisos.errorHttp(e); this.cargando.set(false); },
     });
+    this.api.pedidosResumen().subscribe({ next: (r) => this.totales.set(r), error: () => {} });
+  }
+
+  irA(pagina: number): void {
+    this.numeroPagina.set(pagina);
+    this.cargar();
+  }
+
+  filtrarMesero(mesero: string): void {
+    this.filtroMesero.set(mesero);
+    this.irA(0);
   }
 
   nuevo(): void {
@@ -137,12 +162,12 @@ export class Pedidos implements OnInit {
     this.api.cambiarEstadoPedido(p.id).subscribe({ next: () => this.cargar(), error: (e: any) => this.avisos.errorHttp(e) });
   }
 
-  eliminar(p: Pedido): void {
-    if (!confirm(`¿Eliminar el pedido de ${p.cliente}?`)) {
+  anular(p: Pedido): void {
+    if (!confirm(`¿Anular el pedido de ${p.cliente}? Sus insumos volverán al stock y quedará registrado.`)) {
       return;
     }
-    this.api.eliminarPedido(p.id).subscribe({
-      next: () => { this.avisos.exito('Pedido eliminado'); this.cargar(); },
+    this.api.anularPedido(p.id).subscribe({
+      next: (r) => { this.avisos.exito(r.mensaje); this.cargar(); },
       error: (e: any) => this.avisos.errorHttp(e),
     });
   }

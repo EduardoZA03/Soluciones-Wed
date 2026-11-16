@@ -5,6 +5,7 @@ import com.calsoft.dto.Dtos.OrdenItemsCambio;
 import com.calsoft.dto.Dtos.OrdenNueva;
 import com.calsoft.dto.Dtos.Recepcion;
 import com.calsoft.dto.Dtos.ResultadoEnvio;
+import com.calsoft.dto.Pagina;
 import com.calsoft.modelo.OrdenCompra;
 import com.calsoft.seguridad.UsuarioActual;
 import com.calsoft.servicio.OrdenService;
@@ -52,6 +53,13 @@ public class OrdenController {
     @GetMapping
     public List<OrdenCompra> listar(@RequestParam(required = false) String estado) {
         return servicio.listar(estado);
+    }
+
+    @GetMapping("/pagina")
+    public Pagina<OrdenCompra> pagina(@RequestParam(required = false) String estado,
+                                      @RequestParam(defaultValue = "0") int pagina,
+                                      @RequestParam(defaultValue = "10") int tamano) {
+        return servicio.pagina(estado, pagina, tamano);
     }
 
     @GetMapping("/{id}")

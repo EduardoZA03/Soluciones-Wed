@@ -1,0 +1,47 @@
+<div class="mb-4">
+  <h1 class="h2 fw-bold mb-1">Auditoría</h1>
+  <p class="text-body-secondary mb-0">Cada alta, cambio o baja en insumos, proveedores y categorías, con quién y cuándo</p>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <span class="fw-medium text-body-secondary me-1">Tabla:</span>
+  @for (t of tablas; track t.valor) {
+    <button type="button" class="btn btn-sm rounded-pill" [class.btn-primary]="filtro() === t.valor"
+            [class.btn-outline-secondary]="filtro() !== t.valor" (click)="filtrar(t.valor)">{{ t.texto }}</button>
+  }
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0 small">
+      <thead>
+        <tr><th class="ps-4">Fecha</th><th>Usuario</th><th>Tabla</th><th>Registro</th><th>Acción</th><th class="pe-4">Cambios</th></tr>
+      </thead>
+      <tbody>
+        @for (a of pagina()?.contenido ?? []; track a.id) {
+          <tr>
+            <td class="ps-4 text-nowrap">{{ a.creadoEn | date: 'yyyy-MM-dd HH:mm' }}</td>
+            <td class="fw-medium">{{ a.usuario }}</td>
+            <td>{{ nombreTabla(a.tabla) }}</td>
+            <td>#{{ a.registroId }} {{ nombreRegistro(a) }}</td>
+            <td><span class="badge rounded-pill bg-{{ tonoAccion(a.accion) }}-subtle text-{{ tonoAccion(a.accion) }}-emphasis">{{ a.accion }}</span></td>
+            <td class="pe-4">
+              @if (a.accion === 'Modificar') {
+                <ul class="list-unstyled mb-0">
+                  @for (c of cambios(a); track c.campo) {
+                    <li><span class="text-body-secondary">{{ c.campo }}:</span> {{ c.antes }} <i class="bi bi-arrow-right mx-1"></i> <strong>{{ c.despues }}</strong></li>
+                  }
+                </ul>
+              } @else {
+                <span class="text-body-secondary">{{ a.accion === 'Crear' ? 'Registro creado' : 'Registro eliminado' }}</span>
+              }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="6" class="text-center text-body-secondary py-5">{{ cargando() ? 'Cargando…' : 'Todavía no hay cambios registrados.' }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <app-paginacion [datos]="pagina()" (cambiar)="irA($event)" />
+</div>

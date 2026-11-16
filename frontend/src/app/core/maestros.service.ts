@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Categoria, Insumo, InsumoRequest, Mensaje, Movimiento, Proveedor } from './modelos';
+import { Categoria, Insumo, InsumoRequest, Mensaje, Movimiento, Pagina, Proveedor, ResumenInsumos } from './modelos';
 
 /** CRUD de la tabla maestra Categorías: /api/categorias */
 @Injectable({ providedIn: 'root' })
@@ -63,6 +63,19 @@ export class InsumosService {
     return this.http.get<Insumo[]>(this.url, { params });
   }
 
+  /** Paginación en el servidor con los mismos filtros. */
+  pagina(filtros: { q?: string; categoriaId?: number | null; estado?: string }, pagina: number, tamano = 10): Observable<Pagina<Insumo>> {
+    let params = new HttpParams().set('pagina', pagina).set('tamano', tamano);
+    if (filtros.q) params = params.set('q', filtros.q);
+    if (filtros.categoriaId) params = params.set('categoriaId', filtros.categoriaId);
+    if (filtros.estado) params = params.set('estado', filtros.estado);
+    return this.http.get<Pagina<Insumo>>(`${this.url}/pagina`, { params });
+  }
+
+  resumen(): Observable<ResumenInsumos> {
+    return this.http.get<ResumenInsumos>(`${this.url}/resumen`);
+  }
+
   crear(i: InsumoRequest): Observable<Insumo> {
     return this.http.post<Insumo>(this.url, i);
   }
@@ -77,6 +90,12 @@ export class InsumosService {
 
   movimiento(id: number, tipo: string, cantidad: number, motivo: string): Observable<Mensaje> {
     return this.http.post<Mensaje>(`${this.url}/${id}/movimientos`, { tipo, cantidad, motivo });
+  }
+
+  kardexPagina(insumoId: number | null, pagina: number, tamano = 20): Observable<Pagina<Movimiento>> {
+    let params = new HttpParams().set('pagina', pagina).set('tamano', tamano);
+    if (insumoId) params = params.set('insumoId', insumoId);
+    return this.http.get<Pagina<Movimiento>>('/api/movimientos/pagina', { params });
   }
 
   kardex(insumoId?: number | null): Observable<Movimiento[]> {

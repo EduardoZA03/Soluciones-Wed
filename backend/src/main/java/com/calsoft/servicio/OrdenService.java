@@ -2,10 +2,11 @@ package com.calsoft.servicio;
 
 import com.calsoft.dto.Dtos.OrdenItemCambio;
 import com.calsoft.dto.Dtos.ResultadoEnvio;
+import com.calsoft.dto.Pagina;
 import com.calsoft.error.NoEncontradoException;
 import com.calsoft.error.ValidacionException;
-import com.calsoft.integracion.ProveedorApiCliente;
 import com.calsoft.integracion.ProveedorApiCliente.ErrorProveedor;
+import com.calsoft.integracion.ProveedorApiCliente;
 import com.calsoft.integracion.RespuestaProveedor;
 import com.calsoft.modelo.Alerta;
 import com.calsoft.modelo.Insumo;
@@ -28,6 +29,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,6 +72,15 @@ public class OrdenService {
         this.prediccion = prediccion;
         this.apiCliente = apiCliente;
         this.tx = tx;
+    }
+
+    /** Página de órdenes, las más recientes primero. */
+    public Pagina<OrdenCompra> pagina(String estado, int pagina, int tamano) {
+        return Pagina.de(ordenRepo.buscar(vacioANull(estado), Pagina.pedir(pagina, tamano, Sort.by(Sort.Direction.DESC, "id"))));
+    }
+
+    private static String vacioANull(String s) {
+        return s == null || s.isBlank() ? null : s;
     }
 
     public List<OrdenCompra> listar(String estado) {

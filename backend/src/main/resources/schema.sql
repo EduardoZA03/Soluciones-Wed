@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS pedidos (
     cantidad         INTEGER      NOT NULL CHECK (cantidad > 0),
     mesa             INTEGER      NOT NULL CHECK (mesa > 0),
     estado           VARCHAR(20)  NOT NULL DEFAULT 'Pendiente'
-                     CHECK (estado IN ('Pendiente', 'En cocina', 'Entregado')),
+                     CHECK (estado IN ('Pendiente', 'En cocina', 'Entregado', 'Anulado')),
     plato_id         INTEGER      REFERENCES platos (id) ON DELETE SET NULL,
     stock_descontado BOOLEAN      NOT NULL DEFAULT false,   -- evita descontar dos veces
     creado_en        TIMESTAMPTZ  NOT NULL DEFAULT now()
@@ -214,3 +214,133 @@ CREATE TABLE IF NOT EXISTS orden_eventos (
     usuario   VARCHAR(50),
     creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- ---------- Trazabilidad ----------
+-- Pedidos: quién lo registró y, si se anuló, cuándo y quién (ya no se borran).
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS creado_por  VARCHAR(50);
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS anulado_en  TIMESTAMPTZ;
+ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS anulado_por VARCHAR(50);
+ALTER TABLE pedidos DROP CONSTRAINT IF EXISTS pedidos_estado_check;
+ALTER TABLE pedidos ADD CONSTRAINT pedidos_estado_check
+    CHECK (estado IN ('Pendiente', 'En cocina', 'Entregado', 'Anulado'));
+
+-- El usuario como llave foránea. El nombre se guarda además como texto histórico:
+-- si el usuario se elimina, la llave queda en NULL pero el nombre sigue en el registro.
+ALTER TABLE movimientos    ADD COLUMN IF NOT EXISTS usuario_id      INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+ALTER TABLE orden_eventos  ADD COLUMN IF NOT EXISTS usuario_id      INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+ALTER TABLE ordenes_compra ADD COLUMN IF NOT EXISTS creado_por_id   INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+ALTER TABLE alertas        ADD COLUMN IF NOT EXISTS atendida_por_id INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+ALTER TABLE pedidos        ADD COLUMN IF NOT EXISTS creado_por_id   INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+ALTER TABLE pedidos        ADD COLUMN IF NOT EXISTS anulado_por_id  INTEGER REFERENCES usuarios (id) ON DELETE SET NULL;
+
+-- Llena la llave a partir del nombre (argumentos: columna del nombre, columna de la llave).
+CREATE OR REPLACE FUNCTION fijar_usuario_id() RETURNS trigger AS $$
+BEGIN
+    NEW := jsonb_populate_record(NEW, jsonb_build_object(TG_ARGV[1],
+        (SELECT id FROM usuarios WHERE usuario = to_jsonb(NEW) ->> TG_ARGV[0])));
+    RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_movimientos_usuario ON movimientos;
+CREATE TRIGGER trg_movimientos_usuario BEFORE INSERT OR UPDATE OF usuario ON movimientos
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('usuario', 'usuario_id');
+DROP TRIGGER IF EXISTS trg_orden_eventos_usuario ON orden_eventos;
+CREATE TRIGGER trg_orden_eventos_usuario BEFORE INSERT OR UPDATE OF usuario ON orden_eventos
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('usuario', 'usuario_id');
+DROP TRIGGER IF EXISTS trg_ordenes_creado_por ON ordenes_compra;
+CREATE TRIGGER trg_ordenes_creado_por BEFORE INSERT OR UPDATE OF creado_por ON ordenes_compra
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('creado_por', 'creado_por_id');
+DROP TRIGGER IF EXISTS trg_alertas_atendida_por ON alertas;
+CREATE TRIGGER trg_alertas_atendida_por BEFORE INSERT OR UPDATE OF atendida_por ON alertas
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('atendida_por', 'atendida_por_id');
+DROP TRIGGER IF EXISTS trg_pedidos_creado_por ON pedidos;
+CREATE TRIGGER trg_pedidos_creado_por BEFORE INSERT OR UPDATE OF creado_por ON pedidos
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('creado_por', 'creado_por_id');
+DROP TRIGGER IF EXISTS trg_pedidos_anulado_por ON pedidos;
+CREATE TRIGGER trg_pedidos_anulado_por BEFORE INSERT OR UPDATE OF anulado_por ON pedidos
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('anulado_por', 'anulado_por_id');
+
+-- ---------- Auditoría de las tablas maestras ----------
+-- Todo alta, cambio o baja en inventario, proveedores y categorías queda registrado con
+-- los valores de antes y de después, venga de la aplicación o de pgAdmin.
+CREATE TABLE IF NOT EXISTS auditoria (
+    id          SERIAL PRIMARY KEY,
+    tabla       VARCHAR(30) NOT NULL,
+    registro_id INTEGER,
+    accion      VARCHAR(10) NOT NULL CHECK (accion IN ('Crear', 'Modificar', 'Eliminar')),
+    antes       JSONB,
+    despues     JSONB,
+    usuario     VARCHAR(50) NOT NULL,
+    usuario_id  INTEGER REFERENCES usuarios (id) ON DELETE SET NULL,
+    creado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_auditoria_tabla ON auditoria (tabla, creado_en);
+-- Nombre del registro al momento del cambio (para reconocerlo aunque el nombre no cambie)
+ALTER TABLE auditoria ADD COLUMN IF NOT EXISTS registro VARCHAR(100);
+UPDATE auditoria SET registro = LEFT(COALESCE(despues ->> 'producto', despues ->> 'nombre',
+                                              antes ->> 'producto', antes ->> 'nombre'), 100)
+    WHERE registro IS NULL;
+
+-- El backend indica el usuario con set_config('calsoft.usuario', ..., true) dentro de la
+-- transacción; si el cambio se hace directo en la base, se registra el rol de PostgreSQL.
+CREATE OR REPLACE FUNCTION auditar_cambios() RETURNS trigger AS $$
+DECLARE
+    v_viejo   JSONB := CASE WHEN TG_OP <> 'INSERT' THEN to_jsonb(OLD) END;
+    v_nuevo   JSONB := CASE WHEN TG_OP <> 'DELETE' THEN to_jsonb(NEW) END;
+    v_antes   JSONB;
+    v_despues JSONB;
+    -- La API key nunca se guarda; el stock ya tiene su propio registro en el kardex.
+    v_ignorar TEXT[] := ARRAY['api_key', 'creado_en', 'stock'];
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        -- Solo los campos que cambiaron
+        SELECT jsonb_object_agg(a.key, a.value), jsonb_object_agg(a.key, d.value)
+          INTO v_antes, v_despues
+          FROM jsonb_each(v_viejo) a JOIN jsonb_each(v_nuevo) d USING (key)
+         WHERE a.value IS DISTINCT FROM d.value AND a.key <> ALL (v_ignorar);
+        IF v_viejo ->> 'api_key' IS DISTINCT FROM v_nuevo ->> 'api_key' THEN
+            v_antes   := COALESCE(v_antes, '{}') || '{"api_key": "(oculta)"}';
+            v_despues := COALESCE(v_despues, '{}') || '{"api_key": "(cambiada)"}';
+        END IF;
+        IF v_despues IS NULL THEN
+            RETURN NULL;   -- solo cambió el stock: ya está en el kardex
+        END IF;
+    ELSE
+        v_antes   := v_viejo - 'api_key';
+        v_despues := v_nuevo - 'api_key';
+    END IF;
+
+    INSERT INTO auditoria (tabla, registro_id, registro, accion, antes, despues, usuario)
+    VALUES (TG_TABLE_NAME, (COALESCE(v_nuevo, v_viejo) ->> 'id')::INTEGER,
+            LEFT(COALESCE(COALESCE(v_nuevo, v_viejo) ->> 'producto', COALESCE(v_nuevo, v_viejo) ->> 'nombre'), 100),
+            CASE TG_OP WHEN 'INSERT' THEN 'Crear' WHEN 'UPDATE' THEN 'Modificar' ELSE 'Eliminar' END,
+            v_antes, v_despues,
+            COALESCE(NULLIF(current_setting('calsoft.usuario', true), ''), 'BD: ' || current_user));
+    RETURN NULL;
+END
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_auditoria_inventario ON inventario;
+CREATE TRIGGER trg_auditoria_inventario AFTER INSERT OR UPDATE OR DELETE ON inventario
+    FOR EACH ROW EXECUTE FUNCTION auditar_cambios();
+DROP TRIGGER IF EXISTS trg_auditoria_proveedores ON proveedores;
+CREATE TRIGGER trg_auditoria_proveedores AFTER INSERT OR UPDATE OR DELETE ON proveedores
+    FOR EACH ROW EXECUTE FUNCTION auditar_cambios();
+DROP TRIGGER IF EXISTS trg_auditoria_categorias ON categorias;
+CREATE TRIGGER trg_auditoria_categorias AFTER INSERT OR UPDATE OR DELETE ON categorias
+    FOR EACH ROW EXECUTE FUNCTION auditar_cambios();
+DROP TRIGGER IF EXISTS trg_auditoria_usuario ON auditoria;
+CREATE TRIGGER trg_auditoria_usuario BEFORE INSERT OR UPDATE OF usuario ON auditoria
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('usuario', 'usuario_id');
+
+-- Registros anteriores a la llave
+UPDATE movimientos m SET usuario_id = u.id FROM usuarios u
+    WHERE m.usuario_id IS NULL AND m.usuario = u.usuario;
+UPDATE orden_eventos e SET usuario_id = u.id FROM usuarios u
+    WHERE e.usuario_id IS NULL AND e.usuario = u.usuario;
+UPDATE ordenes_compra o SET creado_por_id = u.id FROM usuarios u
+    WHERE o.creado_por_id IS NULL AND o.creado_por = u.usuario;
+UPDATE alertas a SET atendida_por_id = u.id FROM usuarios u
+    WHERE a.atendida_por_id IS NULL AND a.atendida_por = u.usuario;

@@ -77,7 +77,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/ordenes/**").hasAnyAuthority(ADMIN, ALMACEN)
 
                 // Administración
-                .requestMatchers("/api/usuarios/**", "/api/reportes/**").hasAuthority(ADMIN)
+                .requestMatchers("/api/usuarios/**", "/api/reportes/**", "/api/auditoria/**").hasAuthority(ADMIN)
 
                 // El resto de la API (inicio, perfil) solo exige sesión
                 .requestMatchers("/api/**").authenticated()

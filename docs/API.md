@@ -6,6 +6,26 @@ Los errores responden `{"mensaje": "..."}` con 400 (datos inválidos o regla de
 negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 409 (duplicado / en uso).
 
+## Paginación en el servidor
+
+Las listas que crecen tienen una ruta `/pagina` que recibe `pagina` (desde 0) y `tamano`
+(máximo 100) y devuelve solo esas filas; la base de datos aplica `LIMIT / OFFSET`:
+
+```json
+{ "contenido": [ ... ], "pagina": 0, "tamano": 10, "totalElementos": 57, "totalPaginas": 6 }
+```
+
+| Ruta | Filtros | Orden |
+|------|---------|-------|
+| `GET /pedidos/pagina` | `estado`, `mesero` | más recientes primero |
+| `GET /insumos/pagina` | `q`, `categoriaId`, `estado` | por nombre |
+| `GET /movimientos/pagina` | `insumoId`, `tipo` | más recientes primero |
+| `GET /ordenes/pagina` | `estado` | más recientes primero |
+
+Las tarjetas de totales usan `GET /pedidos/resumen` y `GET /insumos/resumen`, que cuentan sobre
+toda la tabla y no solo sobre la página. Las rutas sin `/pagina` siguen devolviendo la lista
+completa para los selectores (por ejemplo, la lista de insumos al armar una receta).
+
 ## Autenticación
 
 | Método | Ruta | Descripción |
@@ -39,12 +59,15 @@ negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 
 | Método | Ruta | Cuerpo / descripción |
 |--------|------|----------------------|
+| GET | `/insumos/pagina?q=&categoriaId=&estado=&pagina=&tamano=` | Igual, paginado en el servidor |
+| GET | `/insumos/resumen` | Totales: cantidad, bajo stock, por vencer, valor del inventario |
 | GET | `/insumos?q=&categoriaId=&estado=` | Búsqueda y filtros (`estado`: OK, Bajo stock, Por vencer, Vencido) |
 | GET | `/insumos/{id}` | Uno |
 | POST | `/insumos` | `{nombre, categoriaId, stock, unidad, stockMinimo, precio, fechaVencimiento, proveedorId}` → 201 |
 | PUT | `/insumos/{id}` | Igual (el stock no cambia aquí) |
 | DELETE | `/insumos/{id}` | 204 · 400 si está en órdenes |
 | POST | `/insumos/{id}/movimientos` | `{tipo: ENTRADA\|MERMA\|AJUSTE, cantidad, motivo}` |
+| GET | `/movimientos/pagina?insumoId=&tipo=&pagina=&tamano=` | Kardex paginado |
 | GET | `/movimientos?insumoId=` | Kardex (últimos 300) |
 
 ## Operación
@@ -56,11 +79,13 @@ negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 | POST / PUT / DELETE | `/platos`, `/platos/{id}` | Admin, Cocina | CRUD de platos |
 | POST | `/platos/{id}/receta` | Admin, Cocina | `{insumoId, cantidad}` agrega o cambia un ingrediente |
 | DELETE | `/platos/{id}/receta/{recetaId}` | Admin, Cocina | Quita un ingrediente |
-| GET | `/pedidos?activos=` | Admin, Mesero, Empleado, Cocina | Pedidos |
+| GET | `/pedidos/pagina?estado=&mesero=&pagina=&tamano=` | Admin, Mesero, Empleado, Cocina | Pedidos paginados |
+| GET | `/pedidos/resumen` | Admin, Mesero, Empleado, Cocina | Conteo por estado y lista de meseros |
+| GET | `/pedidos?activos=` | Admin, Mesero, Empleado, Cocina | Pedidos (lista completa; la usa Cocina) |
 | POST | `/pedidos` | Admin, Mesero, Empleado | `{cliente, mesero, mesa, estado, detalles:[{platoId, cantidad}]}` · descuenta los insumos de cada receta |
 | PUT | `/pedidos/{id}` | Admin, Mesero, Empleado | Mismo cuerpo; devuelve al stock lo descontado antes y descuenta lo nuevo · 400 si ya fue entregado |
 | PATCH | `/pedidos/{id}/estado` | + Cocina | Sin cuerpo: siguiente estado; `{estado}`: lo fija |
-| DELETE | `/pedidos/{id}` | Admin, Mesero, Empleado | |
+| POST | `/pedidos/{id}/anular` | Admin, Mesero, Empleado | Los pedidos no se borran: pasa a Anulado, devuelve sus insumos al stock (kardex) y guarda quién y cuándo · 400 si ya fue entregado |
 | GET / POST | `/reservas` | Admin, Mesero, Empleado | |
 | PATCH | `/reservas/{id}/estado` | | `{estado}` |
 | DELETE | `/reservas/{id}` | | |
@@ -75,6 +100,7 @@ negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 | POST | `/alertas/{id}/orden` | Admin, Almacén | Crea orden en Borrador con la cantidad sugerida por la IA |
 | GET | `/prediccion?dias=7\|14\|30` | Admin | Predicción por insumo |
 | POST | `/prediccion/ordenes` | Admin | `{items:[{insumoId, cantidad}]}` → `{ids}` (una orden por proveedor) |
+| GET | `/ordenes/pagina?estado=&pagina=&tamano=` | Admin, Almacén | Órdenes de compra paginadas |
 | GET | `/ordenes?estado=` | Admin, Almacén | Órdenes de compra |
 | GET | `/ordenes/{id}` · `/ordenes/codigo/{codigo}` | Admin, Almacén | Detalle con ítems y línea de tiempo |
 | POST | `/ordenes` | Admin, Almacén | `{proveedorId}` → Borrador |
@@ -94,6 +120,7 @@ negocio), 401 (sin token o vencido), 403 (rol sin permiso), 404 (no existe) o
 | GET | `/usuarios/roles` | Roles válidos |
 | PATCH | `/usuarios/{id}` | `{rol}` y/o `{clave}` |
 | DELETE | `/usuarios/{id}` | No permite borrarse a sí mismo |
+| GET | `/auditoria/pagina?tabla=&registroId=&pagina=&tamano=` | Auditoría de insumos, proveedores y categorías (la escribe un trigger) |
 | GET | `/reportes` | Indicadores, consumo, mermas, proyección de compras |
 
 ## Proveedor simulado (pública, con API key)

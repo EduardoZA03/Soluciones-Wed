@@ -3,16 +3,17 @@ import { DecimalPipe } from '@angular/common';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Modal } from '../../compartido/modal';
+import { Paginacion } from '../../compartido/paginacion';
 import { StatCard } from '../../compartido/stat-card';
 import { AuthService } from '../../core/auth.service';
 import { AvisosService } from '../../core/avisos.service';
 import { CategoriasService, InsumosService, ProveedoresService } from '../../core/maestros.service';
-import { Categoria, Insumo, Proveedor, tono } from '../../core/modelos';
+import { Categoria, Insumo, Pagina, Proveedor, ResumenInsumos, tono } from '../../core/modelos';
 
 /** CRUD de la tabla maestra Insumos, con búsqueda, filtros y movimientos de stock (HU-02). */
 @Component({
   selector: 'app-insumos',
-  imports: [ReactiveFormsModule, Modal, StatCard, DecimalPipe, RouterLink],
+  imports: [ReactiveFormsModule, Modal, StatCard, DecimalPipe, RouterLink, Paginacion],
   templateUrl: './insumos.html',
 })
 export class Insumos implements OnInit {
@@ -24,7 +25,11 @@ export class Insumos implements OnInit {
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly tono = tono;
 
-  protected readonly lista = signal<Insumo[]>([]);
+  /** Página actual (paginación en el servidor) y totales de todo el inventario. */
+  protected readonly pagina = signal<Pagina<Insumo> | null>(null);
+  protected readonly numeroPagina = signal(0);
+  protected readonly totales = signal<ResumenInsumos | null>(null);
+  protected readonly lista = computed(() => this.pagina()?.contenido ?? []);
   protected readonly categorias = signal<Categoria[]>([]);
   protected readonly proveedores = signal<Proveedor[]>([]);
   protected readonly cargando = signal(true);
@@ -36,13 +41,8 @@ export class Insumos implements OnInit {
   protected readonly estado = signal('');
 
   protected readonly resumen = computed(() => {
-    const l = this.lista();
-    return {
-      total: l.length,
-      bajo: l.filter((i) => i.bajoStock).length,
-      vencer: l.filter((i) => i.estado === 'Por vencer' || i.estado === 'Vencido').length,
-      valor: l.reduce((s, i) => s + i.stock * i.precio, 0),
-    };
+    const t = this.totales();
+    return { total: t?.total ?? 0, bajo: t?.bajoStock ?? 0, vencer: t?.porVencer ?? 0, valor: t?.valorTotal ?? 0 };
   });
 
   // Modal crear / editar
@@ -75,18 +75,39 @@ export class Insumos implements OnInit {
     }
   }
 
+  /** Pide al servidor solo la página actual con los filtros. */
   cargar(): void {
-    this.servicio.listar({ q: this.q(), categoriaId: this.categoriaId(), estado: this.estado() }).subscribe({
-      next: (l) => { this.lista.set(l); this.cargando.set(false); },
+    const filtros = { q: this.q(), categoriaId: this.categoriaId(), estado: this.estado() };
+    this.servicio.pagina(filtros, this.numeroPagina()).subscribe({
+      next: (p) => {
+        // Si la página quedó vacía (p. ej. tras eliminar el último), vuelve a la anterior.
+        if (p.contenido.length === 0 && p.pagina > 0) {
+          this.irA(p.pagina - 1);
+          return;
+        }
+        this.pagina.set(p);
+        this.cargando.set(false);
+      },
       error: (e) => { this.avisos.errorHttp(e); this.cargando.set(false); },
     });
+    this.servicio.resumen().subscribe({ next: (r) => this.totales.set(r), error: () => {} });
+  }
+
+  irA(pagina: number): void {
+    this.numeroPagina.set(pagina);
+    this.cargar();
+  }
+
+  /** Al cambiar los filtros se vuelve a la primera página. */
+  buscar(): void {
+    this.irA(0);
   }
 
   limpiarFiltros(): void {
     this.q.set('');
     this.categoriaId.set(null);
     this.estado.set('');
-    this.cargar();
+    this.irA(0);
   }
 
   /** Solo Administrador y Almacén pueden modificar insumos (Cocina solo consulta). */

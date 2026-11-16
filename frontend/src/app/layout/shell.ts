@@ -64,6 +64,7 @@ export class Shell implements OnInit {
       titulo: 'Administración', items: [
         { ruta: '/usuarios', modulo: 'usuarios', texto: 'Usuarios', icono: 'people' },
         { ruta: '/reportes', modulo: 'reportes', texto: 'Reportes', icono: 'bar-chart-line' },
+        { ruta: '/auditoria', modulo: 'auditoria', texto: 'Auditoría', icono: 'shield-check' },
       ],
     },
   ];

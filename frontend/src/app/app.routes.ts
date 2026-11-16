@@ -56,6 +56,8 @@ export const routes: Routes = [
         loadComponent: () => import('./paginas/usuarios/usuarios').then((m) => m.Usuarios) },
       { path: 'reportes', data: { modulo: 'reportes' }, canActivate: [moduloGuard],
         loadComponent: () => import('./paginas/reportes/reportes').then((m) => m.Reportes) },
+      { path: 'auditoria', data: { modulo: 'auditoria' }, canActivate: [moduloGuard],
+        loadComponent: () => import('./paginas/auditoria/auditoria').then((m) => m.AuditoriaPagina) },
     ],
   },
   { path: '**', redirectTo: '' },

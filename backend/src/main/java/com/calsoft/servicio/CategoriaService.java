@@ -13,9 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class CategoriaService {
 
     private final CategoriaRepository repo;
+    private final AuditoriaService auditoria;
 
-    public CategoriaService(CategoriaRepository repo) {
+    public CategoriaService(CategoriaRepository repo, AuditoriaService auditoria) {
         this.repo = repo;
+        this.auditoria = auditoria;
     }
 
     public List<Categoria> listar() {
@@ -28,6 +30,7 @@ public class CategoriaService {
 
     @Transactional
     public Categoria crear(Categoria datos) {
+        auditoria.registrarUsuario();
         String nombre = datos.getNombre().trim();
         if (repo.existsByNombreIgnoreCase(nombre)) {
             throw new ValidacionException("Ya existe una categoría llamada " + nombre);
@@ -39,6 +42,7 @@ public class CategoriaService {
 
     @Transactional
     public Categoria actualizar(Integer id, Categoria datos) {
+        auditoria.registrarUsuario();
         Categoria c = buscar(id);
         String nombre = datos.getNombre().trim();
         if (repo.existsByNombreIgnoreCaseAndIdNot(nombre, id)) {
@@ -51,6 +55,7 @@ public class CategoriaService {
 
     @Transactional
     public void eliminar(Integer id) {
+        auditoria.registrarUsuario();
         Categoria c = buscar(id);
         long usos = repo.contarInsumos(id);
         if (usos > 0) {
