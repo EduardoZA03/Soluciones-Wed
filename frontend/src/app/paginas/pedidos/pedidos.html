@@ -78,19 +78,19 @@
   <app-modal [titulo]="editandoId() ? 'Editar pedido' : 'Nuevo pedido'" (cerrar)="modalAbierto.set(false)">
     <form [formGroup]="form" (ngSubmit)="registrar()" novalidate>
       <div class="row g-3">
-        <div class="col-4">
+        <div class="col-6">
           <label for="cliente" class="form-label">Cliente</label>
           <input id="cliente" class="form-control" formControlName="cliente" [class.is-invalid]="invalido('cliente')">
         </div>
-        <div class="col-4">
+        <div class="col-6">
           <label for="mesero" class="form-label">Mesero</label>
           <input id="mesero" class="form-control" formControlName="mesero" [class.is-invalid]="invalido('mesero')">
         </div>
-        <div class="col-2">
+        <div class="col-4">
           <label for="mesa" class="form-label">Mesa</label>
           <input id="mesa" type="number" min="1" class="form-control" formControlName="mesa" [class.is-invalid]="invalido('mesa')">
         </div>
-        <div class="col-2">
+        <div class="col-8">
           <label for="estado" class="form-label">Estado</label>
           <select id="estado" class="form-select" formControlName="estado">
             @for (e of estados; track e) {

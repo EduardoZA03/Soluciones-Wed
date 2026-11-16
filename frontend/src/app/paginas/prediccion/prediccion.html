@@ -57,7 +57,7 @@
               }
             </td>
             <td class="small">
-              <button type="button" class="btn btn-link btn-sm p-0 text-start text-decoration-none" (click)="alternar(f)"
+              <button type="button" class="btn btn-link btn-sm p-0 text-start text-decoration-none text-nowrap" (click)="alternar(f)"
                       [attr.aria-expanded]="abierto() === f.insumo.id">
                 <i class="bi" [class.bi-chevron-down]="abierto() !== f.insumo.id" [class.bi-chevron-up]="abierto() === f.insumo.id"></i>
                 {{ f.modelo }}
