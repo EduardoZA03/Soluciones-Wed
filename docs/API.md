@@ -30,8 +30,12 @@ completa para los selectores (por ejemplo, la lista de insumos al armar una rece
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| POST | `/auth/login` | `{usuario, clave}` → `{token, id, usuario, rol, modulos[]}` |
+| POST | `/auth/login` | `{usuario, clave}` → `{token, id, usuario, rol, modulos[]}`. El token dura 30 minutos |
 | GET | `/auth/yo` | Datos del usuario del token |
+
+Renovación automática: si al token le quedan 10 minutos o menos, cualquier respuesta de la API trae
+un token nuevo en la cabecera `X-Token-Renovado` (el frontend lo guarda solo). Un token vencido,
+alterado o firmado con otra clave responde 401.
 
 ## Tablas maestras (CRUD)
 

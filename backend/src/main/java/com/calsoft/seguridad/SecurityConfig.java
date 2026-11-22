@@ -94,6 +94,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(Arrays.asList(origenes.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setExposedHeaders(List.of(JwtFiltro.CABECERA_RENOVADO));
         UrlBasedCorsConfigurationSource fuente = new UrlBasedCorsConfigurationSource();
         fuente.registerCorsConfiguration("/api/**", config);
         return fuente;

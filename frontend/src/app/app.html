@@ -2,6 +2,13 @@
 
 <!-- Avisos flotantes -->
 <div class="avisos" aria-live="polite">
+  @if (auth.conectado() && auth.porVencer()) {
+    <div class="alert alert-warning shadow-sm d-flex align-items-center gap-2" role="alert">
+      <i class="bi bi-clock-history"></i>
+      <span>Tu sesión se cerrará en menos de 2 minutos por inactividad.</span>
+      <button type="button" class="btn btn-sm btn-warning ms-auto text-nowrap" (click)="auth.seguirConectado()">Seguir conectado</button>
+    </div>
+  }
   @for (a of avisos.avisos(); track a.id) {
     <div class="alert alert-{{ a.tipo }} alert-dismissible shadow-sm" role="alert">
       <i class="bi me-1" [class.bi-check-circle]="a.tipo === 'success'" [class.bi-exclamation-circle]="a.tipo === 'danger'"></i>{{ a.texto }}

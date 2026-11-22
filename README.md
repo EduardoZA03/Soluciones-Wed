@@ -130,7 +130,12 @@ El detalle (requisitos, clave de PostgreSQL, problemas comunes) está en [INSTAL
 
 ## Seguridad
 
-- Contraseñas con **BCrypt**; sesión **sin estado** con **JWT** (8 horas).
+- Contraseñas con **BCrypt**; sesión **sin estado** con **JWT** de 30 minutos que se **renueva sola** mientras
+  se usa el sistema: cuando al token le quedan 10 minutos o menos, la respuesta trae uno nuevo en la cabecera
+  `X-Token-Renovado` y Angular lo reemplaza. Al renovar se vuelve a leer el usuario, así que un usuario eliminado
+  no puede seguir renovando. El frontend revisa el vencimiento antes de cada llamada, avisa 2 minutos antes y
+  cierra la sesión si vence por inactividad (la firma la verifica siempre el backend). Se configura con
+  `calsoft.jwt.minutos` y `calsoft.jwt.renovar-minutos`; en producción la clave va en la variable `JWT_SECRET`.
 - Cada ruta de la API exige el rol adecuado (Spring Security).
 - Validación de datos en el backend (`@Valid`) y en el frontend (formularios reactivos).
 - Consultas parametrizadas (JPA / JdbcTemplate): sin inyección SQL.

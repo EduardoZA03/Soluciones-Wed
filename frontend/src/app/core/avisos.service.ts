@@ -28,6 +28,9 @@ export class AvisosService {
         this.error('No se pudo conectar con el servidor. ¿Está encendido el backend?');
         return;
       }
+      if (e.status === 401) {
+        return; // sesión vencida: el interceptor ya cerró la sesión y avisó
+      }
       if (e.status === 403) {
         this.error('Tu rol no tiene permiso para esta acción.');
         return;

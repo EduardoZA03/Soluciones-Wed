@@ -3,9 +3,13 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { AvisosService } from './avisos.service';
 
-/** Exige sesión iniciada; si no hay, va al login. */
+/** Exige sesión iniciada y con el token vigente; si no, va al login. */
 export const sesionGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
+  if (auth.conectado() && auth.vencido()) {
+    auth.logout('Tu sesión venció. Vuelve a iniciar sesión.');
+    return false;
+  }
   return auth.conectado() ? true : inject(Router).createUrlTree(['/login']);
 };
 
@@ -26,5 +30,5 @@ export const moduloGuard: CanActivateFn = (ruta) => {
 /** El login solo se muestra si no hay sesión. */
 export const invitadoGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return auth.conectado() ? inject(Router).createUrlTree(['/inicio']) : true;
+  return auth.conectado() && !auth.vencido() ? inject(Router).createUrlTree(['/inicio']) : true;
 };
