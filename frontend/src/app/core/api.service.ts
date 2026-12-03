@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
-  Alerta, Auditoria, Mensaje, OrdenCompra, Pagina, Pedido, Plato, Prediccion, Reserva, ResultadoEnvio, ResumenPedidos,
+  Alerta, Auditoria, Mensaje, OrdenCompra, Pagina, Pedido, Plato, Prediccion, Reserva, ResumenModelo, VersionModelo, ResultadoEnvio, ResumenPedidos,
   Usuario,
 } from './modelos';
 
@@ -142,6 +142,18 @@ export class ApiService {
 
   ordenesDesdePrediccion(items: { insumoId: number; cantidad: number }[]): Observable<{ ids: number[] }> {
     return this.http.post<{ ids: number[] }>('/api/prediccion/ordenes', { items });
+  }
+
+  modeloIa(): Observable<ResumenModelo> {
+    return this.http.get<ResumenModelo>('/api/prediccion/modelo');
+  }
+
+  entrenarModeloIa(): Observable<VersionModelo> {
+    return this.http.post<VersionModelo>('/api/prediccion/modelo/entrenar', {});
+  }
+
+  datasetModeloIa(): Observable<Blob> {
+    return this.http.get('/api/prediccion/modelo/dataset', { responseType: 'blob' });
   }
 
   // ---------- Órdenes de compra ----------

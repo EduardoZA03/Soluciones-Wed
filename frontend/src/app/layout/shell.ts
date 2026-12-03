@@ -51,6 +51,7 @@ export class Shell implements OnInit {
         { ruta: '/carta', modulo: 'carta', texto: 'Carta y recetas', icono: 'journal-text' },
         { ruta: '/alertas', modulo: 'alertas', texto: 'Alertas', icono: 'bell' },
         { ruta: '/prediccion', modulo: 'prediccion', texto: 'Predicción IA', icono: 'stars' },
+        { ruta: '/modelo-ia', modulo: 'prediccion', texto: 'Entrenamiento IA', icono: 'cpu' },
         { ruta: '/kardex', modulo: 'kardex', texto: 'Kardex', icono: 'arrow-left-right' },
       ],
     },

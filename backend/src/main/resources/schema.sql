@@ -344,3 +344,46 @@ UPDATE ordenes_compra o SET creado_por_id = u.id FROM usuarios u
     WHERE o.creado_por_id IS NULL AND o.creado_por = u.usuario;
 UPDATE alertas a SET atendida_por_id = u.id FROM usuarios u
     WHERE a.atendida_por_id IS NULL AND a.atendida_por = u.usuario;
+
+-- ============================================================
+-- Modelos de machine learning entrenados (versiones)
+-- Cada entrenamiento guarda una versión con sus datos, métricas y el modelo serializado.
+-- Solo una versión está activa: la nueva reemplaza a la anterior si se equivoca menos.
+-- ============================================================
+CREATE TABLE IF NOT EXISTS modelos_ia (
+    id                 SERIAL PRIMARY KEY,
+    version            INTEGER NOT NULL UNIQUE,
+    algoritmo          VARCHAR(80) NOT NULL,
+    hiperparametros    TEXT,
+    entrenado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    origen             VARCHAR(20) NOT NULL CHECK (origen IN ('Inicio', 'Manual', 'Programado')),
+    usuario            VARCHAR(50) NOT NULL,
+    usuario_id         INTEGER REFERENCES usuarios (id) ON DELETE SET NULL,
+    registros          INTEGER NOT NULL,
+    insumos            INTEGER NOT NULL,
+    datos_desde        DATE,
+    datos_hasta        DATE,
+    segundos           NUMERIC(8, 2),
+    error_modelo       NUMERIC(6, 2),
+    error_holt_winters NUMERIC(6, 2),
+    error_promedio     NUMERIC(6, 2),
+    error_anterior     NUMERIC(6, 2),
+    activo             BOOLEAN NOT NULL DEFAULT FALSE,
+    decision           TEXT,
+    metricas           JSONB,
+    importancia        JSONB,
+    modelo             BYTEA NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_modelos_ia_activo ON modelos_ia (activo) WHERE activo;
+-- Validación por cortes: error de cada combinación de hiperparámetros probada
+ALTER TABLE modelos_ia ADD COLUMN IF NOT EXISTS busqueda JSONB;
+ALTER TABLE modelos_ia ADD COLUMN IF NOT EXISTS cortes INTEGER;
+
+-- Reservas: las simuladas para entrenar la IA se marcan como demo; el modelo suma personas por fecha
+ALTER TABLE reservas ADD COLUMN IF NOT EXISTS demo BOOLEAN NOT NULL DEFAULT FALSE;
+CREATE INDEX IF NOT EXISTS ix_reservas_fecha ON reservas (fecha);
+
+DROP TRIGGER IF EXISTS trg_modelos_ia_usuario ON modelos_ia;
+CREATE TRIGGER trg_modelos_ia_usuario BEFORE INSERT OR UPDATE OF usuario ON modelos_ia
+    FOR EACH ROW EXECUTE FUNCTION fijar_usuario_id('usuario', 'usuario_id');

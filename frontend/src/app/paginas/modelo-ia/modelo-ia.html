@@ -1,0 +1,173 @@
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+  <div>
+    <h1 class="h2 fw-bold mb-1">Entrenamiento del modelo
+      <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis fs-6 align-middle"><i class="bi bi-cpu"></i> Machine learning</span>
+    </h1>
+    <p class="text-body-secondary mb-0">Un modelo Gradient Boosting aprende del kardex y de las reservas cómo cambia el consumo según el día, la quincena y los feriados</p>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-secondary rounded-pill" (click)="descargarDataset()">
+      <i class="bi bi-filetype-csv me-1"></i>Descargar dataset
+    </button>
+    <button type="button" class="btn btn-primary rounded-pill px-4" (click)="reentrenar()" [disabled]="entrenando()">
+      @if (entrenando()) {
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Entrenando…
+      } @else {
+        <i class="bi bi-arrow-repeat me-1"></i>Reentrenar ahora
+      }
+    </button>
+  </div>
+</div>
+
+@if (datos(); as d) {
+  @if (d.activo; as a) {
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <app-stat-card etiqueta="Versión activa" [valor]="'v' + a.version" icono="patch-check" tono="primary"
+                       [sub]="'Entrenada el ' + (a.entrenadoEn | date: 'dd/MM/yyyy HH:mm') + ' · ' + a.origen" />
+      </div>
+      <div class="col-6 col-lg-3">
+        <app-stat-card etiqueta="Error del modelo" [valor]="(a.errorModelo | number: '1.1-1') + ' %'" icono="bullseye" tono="success"
+                       [sub]="'Holt-Winters: ' + (a.errorHoltWinters | number: '1.1-1') + ' %'" />
+      </div>
+      <div class="col-6 col-lg-3">
+        <app-stat-card etiqueta="Registros de entrenamiento" [valor]="a.registros | number" icono="database" tono="info"
+                       [sub]="a.insumos + ' insumos · ' + (a.datosDesde | date: 'MM/yyyy') + ' a ' + (a.datosHasta | date: 'MM/yyyy')" />
+      </div>
+      <div class="col-6 col-lg-3">
+        <app-stat-card etiqueta="Reentreno automático" [valor]="d.reentrenoAutomatico.startsWith('Cada') ? 'Cada noche' : 'Desactivado'"
+                       icono="clock-history" tono="warning" [sub]="'Entrenó en ' + a.segundos + ' s con ' + d.libreria" />
+      </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+          <h2 class="h6 fw-semibold mb-1">Error en {{ d.cortes * d.diasPrueba }} días que ningún modelo vio</h2>
+          <p class="small text-body-secondary mb-3">{{ d.cortes }} cortes de {{ d.diasPrueba }} días; mismos días e insumos para los tres
+            (WAPE: cuánto se equivoca sobre lo consumido)</p>
+          @for (c of comparacion(); track c.nombre; let primero = $first) {
+            <div class="mb-3">
+              <div class="d-flex justify-content-between small mb-1">
+                <span [class.fw-semibold]="primero">@if (primero) { <i class="bi bi-trophy-fill text-warning me-1"></i> }{{ c.nombre }}</span>
+                <span [class.fw-semibold]="primero">{{ c.error | number: '1.1-1' }} %</span>
+              </div>
+              <div class="progress" role="progressbar" [attr.aria-label]="'Error de ' + c.nombre" style="height: 10px">
+                <div class="progress-bar bg-{{ c.tono }}" [style.width.%]="c.ancho"></div>
+              </div>
+            </div>
+          }
+          <p class="small mb-0 text-body-secondary"><i class="bi bi-info-circle me-1"></i>{{ a.decision }}</p>
+        </div></div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card h-100"><div class="card-body">
+          <h2 class="h6 fw-semibold mb-1">Qué aprendió: importancia de cada variable</h2>
+          <p class="small text-body-secondary mb-3">Cuánto ayudó cada variable a reducir el error de los árboles</p>
+          @for (i of d.importancia; track i.variable) {
+            <div class="d-flex align-items-center gap-2 small mb-2">
+              <span class="text-truncate" style="width: 42%" [title]="i.variable">{{ i.descripcion }}</span>
+              <div class="progress flex-grow-1" role="progressbar" [attr.aria-label]="'Importancia de ' + i.descripcion" style="height: 8px">
+                <div class="progress-bar" [style.width.%]="100 * i.porcentaje / maxImportancia()"></div>
+              </div>
+              <span class="text-end" style="width: 3.5rem">{{ i.porcentaje | number: '1.1-1' }} %</span>
+            </div>
+          }
+        </div></div>
+      </div>
+    </div>
+
+    @if (d.busqueda.length) {
+      <div class="card mb-4">
+        <div class="card-header bg-transparent fw-semibold">Búsqueda de hiperparámetros
+          <span class="small text-body-secondary fw-normal">· cada combinación se valida en los mismos {{ d.cortes }} cortes y gana la de menor error</span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th class="ps-3">Combinación</th><th class="text-end pe-3">Error en validación</th></tr></thead>
+            <tbody>
+              @for (b of d.busqueda; track b.hiperparametros) {
+                <tr [class.fw-semibold]="b.elegida">
+                  <td class="ps-3">@if (b.elegida) { <i class="bi bi-trophy-fill text-warning me-1"></i> }{{ b.hiperparametros }}</td>
+                  <td class="text-end pe-3">{{ b.error * 100 | number: '1.2-2' }} %</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div class="row g-3 mb-4">
+      <div class="col-lg-5">
+        <div class="card h-100">
+          <div class="card-header bg-transparent fw-semibold">Error por insumo <span class="small text-body-secondary fw-normal">· últimas 2 semanas</span></div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th class="ps-3">Insumo</th><th class="text-end">Modelo ML</th><th class="text-end pe-3">Holt-Winters</th></tr></thead>
+              <tbody>
+                @for (e of d.porInsumo; track e.insumoId) {
+                  <tr>
+                    <td class="ps-3">{{ e.insumo }}</td>
+                    <td class="text-end" [class.fw-semibold]="e.errorModelo <= e.errorHoltWinters">{{ e.errorModelo | number: '1.1-1' }} %</td>
+                    <td class="text-end pe-3">{{ e.errorHoltWinters | number: '1.1-1' }} %</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="card h-100">
+          <div class="card-header bg-transparent fw-semibold">Versiones entrenadas</div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+              <thead><tr><th class="ps-3">Versión</th><th>Fecha</th><th>Origen</th><th class="text-end">Registros</th><th class="text-end">Error</th><th class="pe-3">Decisión</th></tr></thead>
+              <tbody>
+                @for (v of d.versiones; track v.version) {
+                  <tr [class.table-primary]="v.activo">
+                    <td class="ps-3 fw-medium text-nowrap">v{{ v.version }}
+                      @if (v.activo) { <span class="badge rounded-pill bg-success-subtle text-success-emphasis ms-1">Activa</span> }
+                    </td>
+                    <td class="text-nowrap">{{ v.entrenadoEn | date: 'dd/MM HH:mm' }}</td>
+                    <td>{{ v.origen }}<div class="small text-body-tertiary">{{ v.usuario }}</div></td>
+                    <td class="text-end">{{ v.registros | number }}</td>
+                    <td class="text-end">{{ v.errorModelo | number: '1.1-1' }} %</td>
+                    <td class="small text-body-secondary pe-3">{{ v.decision }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <div class="card mb-4"><div class="card-body text-center text-body-secondary py-5">
+      Todavía no hay un modelo entrenado: se necesitan al menos 70 días de consumo en el kardex. Pulsa “Reentrenar ahora” cuando los haya.
+    </div></div>
+  }
+
+  <div class="card"><div class="card-body small">
+    <h2 class="h6 fw-semibold"><i class="bi bi-mortarboard me-1"></i>¿Cómo aprende el modelo?</h2>
+    <ol class="mb-2">
+      <li><b>Dataset</b>: cada fila es un insumo en un día del kardex (hasta 3 años). Las variables son el día de la semana,
+        el día del mes, el mes, si es quincena o fin de mes, si es feriado, cuántas personas reservaron mesa ese día, y el consumo
+        de hace 7 y 14 días, de la última semana y la tendencia, relativos al consumo medio de las 4 semanas anteriores.
+        El objetivo es el consumo de ese día. Al pronosticar, la primera semana usa las reservas ya registradas; los días más
+        lejanos, lo típico de ese día de la semana.</li>
+      <li><b>Validación por cortes</b>: se separan {{ d.cortes }} bloques de {{ d.diasPrueba }} días; para cada uno se entrena sin ese
+        bloque (ni lo que viene después), se pronostica y se mide el error. Así se prueban {{ d.busqueda.length || 3 }} combinaciones de
+        hiperparámetros y gana la de menor error. Holt-Winters y el promedio se miden en esos mismos días.</li>
+      <li><b>Entrenamiento final</b>: Gradient Boosting ({{ datos()?.activo?.hiperparametros }}) con {{ d.libreria }} en Java y todos
+        los datos. Cada árbol corrige el error de los anteriores. Se guarda como una versión nueva.</li>
+      <li><b>Activación</b>: la versión nueva reemplaza a la activa solo si le gana al promedio simple y no empeora más de un 10 %.
+        {{ d.reentrenoAutomatico.startsWith('Cada') ? 'Se reentrena sola cada noche y también con el botón.' : 'El reentreno automático está desactivado: usa el botón.' }}</li>
+    </ol>
+    <p class="mb-0 text-body-secondary">La <a routerLink="/prediccion">predicción de reposición</a> usa este modelo en cada insumo
+      donde se equivoca menos que los modelos estadísticos.</p>
+  </div></div>
+} @else {
+  <p class="text-body-secondary">Cargando…</p>
+}

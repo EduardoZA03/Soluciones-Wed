@@ -90,7 +90,7 @@ alterado o firmado con otra clave responde 401.
 | PUT | `/pedidos/{id}` | Admin, Mesero, Empleado | Mismo cuerpo; devuelve al stock lo descontado antes y descuenta lo nuevo · 400 si ya fue entregado |
 | PATCH | `/pedidos/{id}/estado` | + Cocina | Sin cuerpo: siguiente estado; `{estado}`: lo fija |
 | POST | `/pedidos/{id}/anular` | Admin, Mesero, Empleado | Los pedidos no se borran: pasa a Anulado, devuelve sus insumos al stock (kardex) y guarda quién y cuándo · 400 si ya fue entregado |
-| GET / POST | `/reservas` | Admin, Mesero, Empleado | |
+| GET / POST | `/reservas` | Admin, Mesero, Empleado | GET lista la agenda desde hace 7 días |
 | PATCH | `/reservas/{id}/estado` | | `{estado}` |
 | DELETE | `/reservas/{id}` | | |
 
@@ -103,6 +103,9 @@ alterado o firmado con otra clave responde 401.
 | POST | `/alertas/{id}/atender` | Admin, Almacén | Marca como atendida |
 | POST | `/alertas/{id}/orden` | Admin, Almacén | Crea orden en Borrador con la cantidad sugerida por la IA |
 | GET | `/prediccion?dias=7\|14\|30` | Admin | Predicción por insumo: modelo ganador y parámetros, error vs. promedio simple, modelos evaluados, rango probable, stock de seguridad, historia y pronóstico para el gráfico |
+| GET | `/prediccion/modelo` | Admin | Modelo de machine learning activo, error vs. Holt-Winters y promedio (3 cortes de 14 días), importancia de variables, búsqueda de hiperparámetros, error por insumo y versiones |
+| POST | `/prediccion/modelo/entrenar` | Admin | Entrena una versión nueva; se activa solo si no empeora (devuelve la versión y la decisión) |
+| GET | `/prediccion/modelo/dataset` | Admin | Dataset de entrenamiento en CSV (una fila por insumo y día) |
 | POST | `/prediccion/ordenes` | Admin | `{items:[{insumoId, cantidad}]}` → `{ids}` (una orden por proveedor) |
 | GET | `/ordenes/pagina?estado=&pagina=&tamano=` | Admin, Almacén | Órdenes de compra paginadas |
 | GET | `/ordenes?estado=` | Admin, Almacén | Órdenes de compra |

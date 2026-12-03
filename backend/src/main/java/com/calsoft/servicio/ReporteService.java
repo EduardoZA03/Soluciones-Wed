@@ -68,7 +68,7 @@ public class ReporteService {
     private Map<String, Object> resumen() {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("pedidos", porEstado("pedidos", Pedido.ESTADOS));
-        r.put("reservas", porEstado("reservas", Reserva.ESTADOS));
+        r.put("reservas", porEstado("reservas WHERE fecha >= CURRENT_DATE", Reserva.ESTADOS)); // próximas
         r.put("inventario", jdbc.queryForMap("SELECT COUNT(*) AS total, "
                 + "COUNT(*) FILTER (WHERE stock <= stock_minimo) AS \"bajoStock\", "
                 + "COALESCE(SUM(stock * precio), 0) AS \"valorTotal\" FROM inventario"));

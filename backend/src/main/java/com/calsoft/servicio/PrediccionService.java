@@ -10,6 +10,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  *     que no vio; mide el error real (WAPE) y elige el modelo que menos se equivocó.
  *  3. PRONOSTICA el periodo pedido con el modelo ganador, reentrenado con toda la historia, y
  *     da un rango probable a partir de su error.
+ *  Además compite el modelo de machine learning entrenado (ModeloIaService): su error en las
+ *  mismas 2 semanas de prueba se compara con los de arriba y, si es el menor, pronostica él.
  *  4. SUGIERE la compra: consumo estimado + colchón − stock actual, donde el colchón es el mayor
  *     entre el stock mínimo y el stock de seguridad (lo que puede variar el consumo mientras
  *     llega el pedido).
@@ -66,10 +69,12 @@ public class PrediccionService {
 
     private final InsumoRepository insumoRepo;
     private final JdbcTemplate jdbc;
+    private final ModeloIaService modeloIa;
 
-    public PrediccionService(InsumoRepository insumoRepo, JdbcTemplate jdbc) {
+    public PrediccionService(InsumoRepository insumoRepo, JdbcTemplate jdbc, ModeloIaService modeloIa) {
         this.insumoRepo = insumoRepo;
         this.jdbc = jdbc;
+        this.modeloIa = modeloIa;
     }
 
     /** Predicción para todos los insumos; primero los que conviene reponer. */
@@ -135,18 +140,27 @@ public class PrediccionService {
             confianza = "Baja";
         } else {
             // 1-2) Entrena y evalúa los modelos con las 2 últimas semanas que no vieron.
-            List<Evaluacion> ranking = Pronostico.evaluar(y, DIAS_PRUEBA);
+            List<Evaluacion> ranking = new ArrayList<>(Pronostico.evaluar(y, DIAS_PRUEBA));
+            // El modelo de machine learning compite con su error en la prueba de su entrenamiento.
+            modeloIa.evaluacion(p.getId()).ifPresent(ranking::add);
+            ranking.sort(Comparator.comparingDouble(Evaluacion::error));
             Evaluacion ganador = ranking.get(0);
             double referencia = ranking.stream().filter(e -> e.modelo().equals(Pronostico.PROMEDIO))
                     .findFirst().map(Evaluacion::error).orElse(Double.NaN);
             for (Evaluacion e : ranking) {
                 evaluados.add(new ModeloEvaluado(e.modelo(), e.parametros(), porcentaje(e.error())));
             }
-            // 3) Reentrena el ganador con toda la historia y pronostica.
-            Ajuste a = Pronostico.entrenar(ganador.modelo(), y, horizonte);
-            modelo = a.modelo();
-            parametros = a.parametros();
-            pronostico = a.pronostico();
+            // 3) Reentrena el ganador con toda la historia y pronostica (el de ML ya está entrenado).
+            if (ganador.modelo().startsWith(ModeloML.NOMBRE)) {
+                modelo = ganador.modelo();
+                parametros = ganador.parametros();
+                pronostico = modeloIa.pronosticar(p.getId(), y, horizonte);
+            } else {
+                Ajuste a = Pronostico.entrenar(ganador.modelo(), y, horizonte);
+                modelo = a.modelo();
+                parametros = a.parametros();
+                pronostico = a.pronostico();
+            }
             sigma = Pronostico.desviacion(ganador.errores());
             confianza = ganador.error() < 0.25 ? "Alta" : ganador.error() < 0.45 ? "Media" : "Baja";
             errorModelo = porcentaje(ganador.error());

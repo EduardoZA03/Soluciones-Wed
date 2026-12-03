@@ -92,6 +92,20 @@
             <version>3.5.3</version>
         </dependency>
 
+        <!-- Machine learning: modelo de pronóstico entrenado (gradient boosting) -->
+        <dependency>
+            <groupId>com.github.haifengl</groupId>
+            <artifactId>smile-core</artifactId>
+            <version>3.1.1</version>
+            <exclusions>
+                <!-- BLAS/LAPACK nativos (cientos de MB): los árboles de decisión no los usan -->
+                <exclusion>
+                    <groupId>org.bytedeco</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { GraficoPronostico } from '../../compartido/grafico-pronostico';
 import { StatCard } from '../../compartido/stat-card';
 import { ApiService } from '../../core/api.service';
@@ -15,7 +15,7 @@ interface Fila extends PrediccionInsumo {
 /** Predicción de reposición con IA (HU-05): aceptar o ajustar la cantidad sugerida. */
 @Component({
   selector: 'app-prediccion',
-  imports: [StatCard, DecimalPipe, GraficoPronostico],
+  imports: [StatCard, DecimalPipe, GraficoPronostico, RouterLink],
   templateUrl: './prediccion.html',
 })
 export class Prediccion implements OnInit {

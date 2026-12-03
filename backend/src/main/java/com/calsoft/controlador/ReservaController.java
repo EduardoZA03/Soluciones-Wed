@@ -33,7 +33,8 @@ public class ReservaController {
 
     @GetMapping
     public List<Reserva> listar() {
-        return repo.findAllByOrderByFechaAscHoraAsc();
+        // Agenda desde hace una semana; las antiguas quedan como historial para la IA
+        return repo.findByFechaGreaterThanEqualOrderByFechaAscHoraAsc(java.time.LocalDate.now().minusDays(7));
     }
 
     @PostMapping

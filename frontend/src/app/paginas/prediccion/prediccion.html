@@ -3,7 +3,8 @@
     <h1 class="h2 fw-bold mb-1">Predicción de reposición
       <span class="badge rounded-pill bg-primary-subtle text-primary-emphasis fs-6 align-middle"><i class="bi bi-stars"></i> IA</span>
     </h1>
-    <p class="text-body-secondary mb-0">Cada insumo entrena varios modelos con su historia y usa el que menos se equivocó</p>
+    <p class="text-body-secondary mb-0">Compara el modelo de machine learning con los modelos estadísticos y usa el que menos se equivocó ·
+      <a routerLink="/modelo-ia" class="text-decoration-none"><i class="bi bi-cpu"></i> Ver entrenamiento</a></p>
   </div>
   <div class="d-flex align-items-center gap-2">
     <label for="dias" class="text-body-secondary text-nowrap">Periodo:</label>
@@ -134,12 +135,13 @@
 <div class="card"><div class="card-body small">
   <h2 class="h6 fw-semibold"><i class="bi bi-cpu me-1"></i>¿Cómo predice el modelo?</h2>
   <ol class="mb-2">
-    <li><b>Entrena</b> con el consumo diario de las últimas 8 semanas (salidas del kardex) varios modelos: Holt-Winters
-      (nivel, tendencia y estacionalidad semanal), suavizado exponencial y dos referencias simples. Cada uno elige sus
-      parámetros (α, β, γ) probando combinaciones con la historia.</li>
-    <li><b>Se evalúa</b>: entrena con las primeras 6 semanas, pronostica las 2 últimas sin haberlas visto y mide su error.
-      Gana el que menos se equivocó; si una referencia simple gana, se usa esa.</li>
-    <li><b>Pronostica</b> el periodo elegido con el modelo ganador reentrenado con toda la historia, con un rango probable del 95 %.</li>
+    <li><b>Modelo entrenado (machine learning)</b>: un Gradient Boosting aprendió de 3 años de kardex de todos los insumos cómo
+      cambia el consumo según el día de la semana, la quincena, los feriados, la temporada y las reservas de mesa. Se reentrena cada noche y se guarda
+      con versiones (<a routerLink="/modelo-ia">ver entrenamiento</a>).</li>
+    <li><b>Modelos estadísticos</b>: con las últimas 8 semanas de cada insumo se ajustan Holt-Winters (nivel, tendencia y
+      estacionalidad semanal), suavizado exponencial y dos referencias simples.</li>
+    <li><b>Se evalúan todos</b> en las 2 últimas semanas sin haberlas visto y gana el que menos se equivocó.
+      Pronostica el periodo elegido con un rango probable del 95 %.</li>
     <li><b>Sugiere comprar</b>: consumo estimado + colchón − stock actual, donde el colchón es el mayor entre el stock mínimo
       y el stock de seguridad (cuánto puede variar el consumo mientras llega el pedido).</li>
   </ol>

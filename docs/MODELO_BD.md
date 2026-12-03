@@ -124,6 +124,23 @@ erDiagram
         varchar usuario
         timestamptz creado_en
     }
+    modelos_ia {
+        int id PK
+        int version UK
+        varchar origen "Inicio, Manual, Programado"
+        int usuario_id FK
+        int registros
+        numeric error_modelo "% en la prueba"
+        numeric error_holt_winters
+        numeric error_promedio
+        boolean activo "solo uno"
+        text decision
+        jsonb metricas
+        jsonb importancia
+        jsonb busqueda "hiperparámetros probados"
+        int cortes
+        bytea modelo "modelo serializado"
+    }
     reservas {
         int id PK
         varchar cliente
@@ -132,6 +149,7 @@ erDiagram
         int personas
         int mesa
         varchar estado
+        boolean demo "historial simulado"
     }
 
     categorias ||--o{ inventario : "clasifica"
@@ -147,6 +165,7 @@ erDiagram
     usuarios |o--o{ ordenes_compra : "crea"
     usuarios |o--o{ alertas : "atiende"
     usuarios |o--o{ pedidos : "registra o anula"
+    usuarios |o--o{ modelos_ia : "entrena"
     inventario ||--o{ alertas : "genera"
     alertas |o--o{ ordenes_compra : "origina"
     ordenes_compra ||--|{ orden_items : "contiene"
@@ -168,11 +187,13 @@ erDiagram
 | `movimientos` | Kardex: cada cambio de stock con motivo y referencia; también es el histórico que usa la IA | HU-02, HU-03, HU-05 |
 | `alertas` | Alertas automáticas de stock mínimo y vencimiento | HU-04 |
 | `ordenes_compra`, `orden_items` | Orden con proveedor, insumos, cantidades, total y respuesta del proveedor | HU-06, HU-07, HU-08 |
+| `modelos_ia` | Versiones del modelo de machine learning: fecha, origen (inicio, botón o programado), datos usados, error frente a Holt-Winters y al promedio, decisión de activarlo, métricas, importancia y búsqueda de hiperparámetros (JSONB) y el modelo serializado (BYTEA). Un índice único parcial garantiza una sola versión activa | HU-05 |
 | `orden_eventos` | Línea de tiempo: creada, aprobada, enviada, confirmada, recibida, errores de API | HU-09 |
 
 Columnas nuevas: `inventario.categoria_id` (reemplaza al texto `categoria`; el
 backend migra los datos solo), `inventario.fecha_vencimiento`, `inventario.proveedor_id`,
-`pedidos.plato_id`, `pedidos.stock_descontado`; además el stock pasó a `NUMERIC`
+`pedidos.plato_id`, `pedidos.stock_descontado`, `reservas.demo` (reservas simuladas para
+entrenar la IA; las personas reservadas por día son una variable del modelo); además el stock pasó a `NUMERIC`
 para admitir cantidades como 0.25 kg.
 
 ## Trazabilidad
@@ -184,8 +205,8 @@ para admitir cantidades como 0.25 kg.
 - **Pedidos**: no se borran; se anulan (`estado = 'Anulado'`, `anulado_en`, `anulado_por`) y
   sus insumos vuelven al stock con un registro en el kardex. También guardan quién los registró.
 - **Usuario como llave foránea**: `movimientos.usuario_id`, `orden_eventos.usuario_id`,
-  `ordenes_compra.creado_por_id`, `alertas.atendida_por_id`, `pedidos.creado_por_id` y
-  `pedidos.anulado_por_id` apuntan a `usuarios`. Un disparador de la base (`fijar_usuario_id`)
+  `ordenes_compra.creado_por_id`, `alertas.atendida_por_id`, `pedidos.creado_por_id`,
+  `pedidos.anulado_por_id` y `modelos_ia.usuario_id` apuntan a `usuarios`. Un disparador de la base (`fijar_usuario_id`)
   las llena a partir del nombre; el nombre se conserva como texto histórico, así que si se
   elimina un usuario la llave queda en `NULL` pero el registro sigue diciendo quién fue.
 - **Auditoría de tablas maestras (`auditoria`)**: el trigger `auditar_cambios()` registra cada
@@ -197,7 +218,7 @@ para admitir cantidades como 0.25 kg.
 
 | Trigger | Tabla | Para qué |
 |---------|-------|----------|
-| `trg_*_usuario`, `trg_*_creado_por`, `trg_*_anulado_por`, `trg_*_atendida_por` | movimientos, orden_eventos, ordenes_compra, alertas, pedidos, auditoria | Llenar la llave foránea al usuario |
+| `trg_*_usuario`, `trg_*_creado_por`, `trg_*_anulado_por`, `trg_*_atendida_por` | movimientos, orden_eventos, ordenes_compra, alertas, pedidos, auditoria, modelos_ia | Llenar la llave foránea al usuario |
 | `trg_auditoria_inventario`, `trg_auditoria_proveedores`, `trg_auditoria_categorias` | tablas maestras | Registrar cada cambio en `auditoria` |
 
 > Nota: en tu figura había una tabla `mesas`. En el sistema la mesa se guarda

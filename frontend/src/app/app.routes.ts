@@ -40,6 +40,8 @@ export const routes: Routes = [
         loadComponent: () => import('./paginas/alertas/alertas').then((m) => m.Alertas) },
       { path: 'prediccion', data: { modulo: 'prediccion' }, canActivate: [moduloGuard],
         loadComponent: () => import('./paginas/prediccion/prediccion').then((m) => m.Prediccion) },
+      { path: 'modelo-ia', data: { modulo: 'prediccion' }, canActivate: [moduloGuard],
+        loadComponent: () => import('./paginas/modelo-ia/modelo-ia').then((m) => m.ModeloIa) },
       { path: 'kardex', data: { modulo: 'kardex' }, canActivate: [moduloGuard],
         loadComponent: () => import('./paginas/kardex/kardex').then((m) => m.Kardex) },
 

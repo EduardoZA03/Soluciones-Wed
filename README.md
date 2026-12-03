@@ -32,7 +32,7 @@ Curso **Soluciones Web y Aplicaciones Distribuidas** — Universidad Privada del
 | Frontend | **Angular 20** (componentes standalone, signals, formularios reactivos, lazy loading), **Bootstrap 5.3**, Bootstrap Icons, html5-qrcode |
 | Backend | **Spring Boot 3.5** (Java 17): Spring Web (API REST), **Spring Data JPA** (Hibernate), Bean Validation, **Spring Security + JWT** |
 | Base de datos | PostgreSQL 14+ (el backend crea la base, aplica el esquema y siembra datos demo) |
-| IA | Pronóstico de consumo: Holt-Winters y otros modelos de series de tiempo, entrenados y evaluados por insumo (backtesting) |
+| IA | **Machine learning** con **Smile 3.1** (Java): modelo Gradient Boosting entrenado con el kardex, versionado en la base y reentrenado cada noche; compite con Holt-Winters y otros modelos de series de tiempo (backtesting) |
 | Interoperabilidad | Cliente REST (`RestClient`) que envía órdenes JSON al proveedor; proveedor simulado incluido |
 | QR | Generación con ZXing (backend), lectura con la cámara (html5-qrcode) o lectora USB |
 
@@ -92,6 +92,7 @@ reactivo y validaciones en pantalla.
 | Carta y recetas | `/carta` | HU-03 |
 | Alertas de stock mínimo y vencimiento | `/alertas` | HU-04, HU-06 |
 | Predicción IA | `/prediccion` | HU-05 |
+| Entrenamiento IA (versiones, error, variables, reentrenar, dataset) | `/modelo-ia` | HU-05 |
 | Kardex | `/kardex` | HU-02 |
 | Órdenes de compra (API + trazabilidad + QR) | `/compras` | HU-06, HU-07, HU-09 |
 | Recepción por QR | `/recepcion` | HU-08 |

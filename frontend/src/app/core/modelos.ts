@@ -168,6 +168,41 @@ export interface Prediccion {
   banda: number;
 }
 
+/** Una versión entrenada del modelo de machine learning. */
+export interface VersionModelo {
+  version: number;
+  algoritmo: string;
+  hiperparametros: string;
+  entrenadoEn: string;
+  origen: 'Inicio' | 'Manual' | 'Programado';
+  usuario: string;
+  registros: number;
+  insumos: number;
+  datosDesde: string;
+  datosHasta: string;
+  segundos: number;
+  /** Error (%) en los días de prueba que el modelo no vio. */
+  errorModelo: number;
+  errorHoltWinters: number;
+  errorPromedio: number;
+  errorAnterior: number | null;
+  activo: boolean;
+  decision: string;
+}
+
+export interface ResumenModelo {
+  activo: VersionModelo | null;
+  importancia: { variable: string; descripcion: string; porcentaje: number }[];
+  porInsumo: { insumoId: number; insumo: string; errorModelo: number; errorHoltWinters: number }[];
+  versiones: VersionModelo[];
+  /** Combinaciones de hiperparámetros probadas en la validación (error como fracción). */
+  busqueda: { hiperparametros: string; error: number; elegida: boolean }[];
+  libreria: string;
+  diasPrueba: number;
+  cortes: number;
+  reentrenoAutomatico: string;
+}
+
 export interface OrdenItem {
   id: number;
   insumo: Insumo;
